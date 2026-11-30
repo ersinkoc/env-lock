@@ -5,7 +5,89 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.0] - 2025-11-21
+## [1.2.0] - 2026-11-30
+
+This release includes everything from 1.1.0, which was never published to npm
+(the latest npm release before this one is 1.0.0). If you are upgrading from
+1.0.0, read the 1.1.0 notes below as well; where 1.2.0 reverses a 1.1.0 change
+it is called out here.
+
+### Fixed
+- **Parser: `KEY="value" # comment` swallowed the following lines.** The closing
+  double quote was only recognised at the end of a line, so an inline comment
+  after a quoted value made the value run on (`KEY` became
+  `value" # comment\nNEXT=...`) and every later variable was lost. At the end
+  of the file it threw, and `config()` loaded nothing at all. Also affected 1.0.0.
+- Parser: `KEY='value' # comment` kept the single quotes.
+- Parser: `export KEY=value` lines produced a key named `export KEY`, which
+  `config()` then skipped.
+- Parser: CRLF line endings left `\r` inside multiline values; an escaped quote
+  (`\"`) at the end of a line ended a multiline value early and dropped the
+  rest of it; a NUL character in a double-quoted value turned into a backslash.
+- `stringify()` wrote values that start with a quote (`'x'`) unquoted, so they
+  did not round-trip, and wrote keys containing a newline or `=` verbatim,
+  which could inject extra variables. Such keys are now skipped.
+- Lock files written by the 1.1.0 code (`v1|timestamp|checksum|...`) could not
+  be read by the published 1.0.0 runtime. `encrypt()` and the CLI write the
+  1.0.0 `IV:AUTH_TAG:DATA` format again; `v1` files still decrypt. The v1
+  checksum was an unkeyed SHA-256 and its timestamp was not authenticated, so
+  the envelope added no protection beyond the GCM tag.
+- Keys with trailing non-hex characters (`<64 hex>-garbage`, `<64 hex>a`) were
+  silently truncated and accepted. Keys must now be exactly 64 hex characters;
+  surrounding whitespace (such as a trailing newline) is still ignored.
+- Ciphertext fields with appended non-hex characters or odd-length hex were
+  accepted. They are now rejected.
+- ESM: `import { parse, stringify, configAsync } from '@oxog/env-lock'` failed
+  with "Named export not found". Every export is now a named ESM export.
+- `ALGORITHM`, `KEY_LENGTH`, `IV_LENGTH`, `AUTH_TAG_LENGTH` and
+  `MAX_INPUT_SIZE` are exported from the main entry, as documented.
+- CLI: `env-lock encrypt` without a key silently replaced an existing
+  `.env.lock` with one encrypted under a brand-new key. It now refuses (see
+  `--force` below).
+- CLI: writing `.env.lock` truncated the file before writing, so a crash or a
+  full disk left a corrupt lock behind. Writes are now atomic (temp file,
+  fsync, rename). An existing file keeps its permission bits, and a symlinked
+  output is replaced instead of written through.
+- CLI: errors were printed to stdout, so `env-lock decrypt > .env` wrote the
+  error message into `.env`. Errors and warnings now go to stderr.
+- CLI: `--version` was rejected as an unknown command, and `encrypt --help`
+  as an unknown option.
+- CLI: ANSI colors are only emitted on a terminal (and never with `NO_COLOR`).
+- CLI: the decryption error read "Decryption failed: Decryption failed: ...".
+
+### Added
+- CLI `--force` / `-f`: replace an output file that the key cannot decrypt
+  (needed for key rotation).
+- CLI `--key-file <path>`: read the key from a file instead of the command line.
+- CLI `--version` / `-v` / `version`, `--option=value` syntax, and `--help`
+  after any command.
+- TypeScript declarations (`src/index.d.ts`).
+- `exports` map with `types`, `./package.json`, and `./src/*` so 1.0.0-style
+  deep imports such as `@oxog/env-lock/src/crypto` keep working.
+- CI on Node 18 to 24, lint, typecheck, enforced coverage thresholds and a
+  packed-archive check (`npm run test:package`); a manual npm trusted
+  publishing workflow.
+
+### Changed
+- `encrypt` refuses to overwrite an existing output file unless the key in
+  use decrypts it, or `--force` is given. Re-encrypting after editing `.env`
+  with the same key (`OXOG_ENV_KEY=... env-lock encrypt`) works as before.
+  Encrypting a file onto itself is always refused.
+- Removed the 1.1.0 decryption rate limiter. It was keyed by the guessed key,
+  so it never slowed down brute force (each guess uses a new key), while it
+  locked the correct key out for a minute after 10 failed decryptions.
+- README, SECURITY.md and docs/API.md now describe the actual guarantees
+  (no rate limiting, best-effort memory wiping, no replay protection, config()
+  never throws).
+
+### Deprecated
+- `clearRateLimit()`, `RATE_LIMIT_WINDOW` and `MAX_FAILED_ATTEMPTS` (exported
+  only from `@oxog/env-lock/src/crypto`). `clearRateLimit()` is a no-op.
+
+## [1.1.0] - 2025-11-21 (not published to npm)
+
+> Superseded by 1.2.0: the rate limiting and the `v1|timestamp|checksum` file
+> format described below were reverted in 1.2.0.
 
 ### 🔒 Security Hardening Release
 

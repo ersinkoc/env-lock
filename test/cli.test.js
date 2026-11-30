@@ -1,598 +1,537 @@
 /**
- * Comprehensive integration tests for CLI (bin/cli.js)
- * Tests all CLI commands and options
+ * Integration tests for the CLI (bin/cli.js).
+ *
+ * Every test runs the real CLI in a child process inside its own temporary
+ * working directory and asserts the exit status plus the exact stream
+ * (stdout/stderr) the output must appear on.
  */
 
 const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
-const { execSync, spawn } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('../src/crypto.js');
+const { version } = require('../package.json');
 
 const CLI_PATH = path.join(__dirname, '..', 'bin', 'cli.js');
+const ENOSPC_PRELOAD = path.join(__dirname, 'fixtures', 'enospc-preload.cjs');
 
-// Helper to execute CLI command
-function runCLI(args, options = {}) {
-  const cmd = `node "${CLI_PATH}" ${args}`;
-  try {
-    return execSync(cmd, {
-      encoding: 'utf8',
-      ...options
-    });
-  } catch (error) {
-    // Return error output for testing error cases
-    return {
-      stdout: error.stdout?.toString() || '',
-      stderr: error.stderr?.toString() || '',
-      status: error.status,
-      error: true
-    };
-  }
+/**
+ * Runs the CLI and always returns { status, stdout, stderr }.
+ * OXOG_ENV_KEY is removed from the environment unless explicitly passed.
+ * @param {string[]} args
+ * @param {{ cwd?: string, env?: Record<string, string>, nodeArgs?: string[], input?: string }} [options]
+ */
+function run(args, { cwd, env = {}, nodeArgs = [], input } = {}) {
+  const childEnv = { ...process.env };
+  delete childEnv.OXOG_ENV_KEY;
+  delete childEnv.NO_COLOR;
+  Object.assign(childEnv, env);
+  const result = spawnSync(process.execPath, [...nodeArgs, CLI_PATH, ...args], {
+    cwd,
+    env: childEnv,
+    encoding: 'utf8',
+    input
+  });
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-describe('CLI - Help Command', () => {
-  it('should display help with "help" command', () => {
-    const output = runCLI('help');
-    assert.ok(output.includes('@oxog/env-lock'));
-    assert.ok(output.includes('USAGE'));
-    assert.ok(output.includes('COMMANDS'));
-    assert.ok(output.includes('encrypt'));
-    assert.ok(output.includes('decrypt'));
-  });
+function makeTempDir() {
+  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'env-lock-cli-')));
+}
 
-  it('should display help with "--help" flag', () => {
-    const output = runCLI('--help');
-    assert.ok(output.includes('@oxog/env-lock'));
-    assert.ok(output.includes('USAGE'));
-  });
+const ANSI = /\x1b\[/;
 
-  it('should display help with "-h" flag', () => {
-    const output = runCLI('-h');
-    assert.ok(output.includes('@oxog/env-lock'));
-    assert.ok(output.includes('USAGE'));
-  });
+describe('CLI - Help and version', () => {
+  for (const args of [['help'], ['--help'], ['-h'], [], ['encrypt', '--help'], ['decrypt', '-h']]) {
+    it(`shows help with ${JSON.stringify(args)} and exits 0`, () => {
+      const result = run(args);
+      assert.strictEqual(result.status, 0);
+      assert.ok(result.stdout.includes('@oxog/env-lock'));
+      assert.ok(result.stdout.includes('USAGE'));
+      assert.ok(result.stdout.includes('--force'));
+      assert.strictEqual(result.stderr, '');
+    });
+  }
 
-  it('should display help with no arguments', () => {
-    const output = runCLI('');
-    assert.ok(output.includes('@oxog/env-lock'));
-    assert.ok(output.includes('USAGE'));
+  for (const args of [['--version'], ['-v'], ['version'], ['encrypt', '--version']]) {
+    it(`prints the package version with ${JSON.stringify(args)}`, () => {
+      const result = run(args);
+      assert.strictEqual(result.status, 0);
+      assert.strictEqual(result.stdout, `${version}\n`);
+    });
+  }
+
+  it('does not emit ANSI colors when output is not a terminal', () => {
+    const result = run(['help']);
+    assert.ok(!ANSI.test(result.stdout));
   });
 });
 
 describe('CLI - Generate Key Command', () => {
   it('should generate key with "generate-key" command', () => {
-    const output = runCLI('generate-key');
-    assert.ok(output.includes('OXOG_ENV_KEY='));
-    assert.ok(output.includes('Generated new encryption key'));
+    const result = run(['generate-key']);
+    assert.strictEqual(result.status, 0);
+    assert.ok(result.stdout.includes('OXOG_ENV_KEY='));
+    assert.ok(result.stdout.includes('Generated new encryption key'));
   });
 
   it('should generate key with "genkey" alias', () => {
-    const output = runCLI('genkey');
-    assert.ok(output.includes('OXOG_ENV_KEY='));
+    const result = run(['genkey']);
+    assert.strictEqual(result.status, 0);
+    assert.ok(result.stdout.includes('OXOG_ENV_KEY='));
   });
 
-  it('should generate valid 64-character hex key', () => {
-    const output = runCLI('generate-key');
-    const match = output.match(/OXOG_ENV_KEY=([0-9a-f]{64})/);
+  it('should generate a valid 64-character hex key on its own line', () => {
+    const result = run(['generate-key']);
+    const match = result.stdout.match(/^OXOG_ENV_KEY=([0-9a-f]{64})$/m);
     assert.ok(match);
-    assert.strictEqual(match[1].length, 64);
   });
 });
 
 describe('CLI - Encrypt Command', () => {
-  let testDir;
-  let testEnvPath;
+  let dir;
 
   beforeEach(() => {
-    testDir = path.join(__dirname, 'temp_cli_encrypt_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
-    testEnvPath = path.join(testDir, '.env');
-
-    // Create test .env file
-    fs.writeFileSync(testEnvPath, 'TEST_VAR1=value1\nTEST_VAR2=value2');
+    dir = makeTempDir();
+    fs.writeFileSync(path.join(dir, '.env'), 'TEST_VAR1=value1\nTEST_VAR2=value2');
   });
 
   afterEach(() => {
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('encrypts .env to .env.lock by default and prints a new key', () => {
+    const result = run(['encrypt'], { cwd: dir });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes('Encrypted'));
+    assert.ok(result.stdout.includes('Generated a new key'));
+    const key = result.stdout.match(/^OXOG_ENV_KEY=([0-9a-f]{64})$/m)[1];
+    const lock = fs.readFileSync(path.join(dir, '.env.lock'), 'utf8');
+    assert.strictEqual(crypto.decrypt(lock, key), 'TEST_VAR1=value1\nTEST_VAR2=value2');
+  });
+
+  it('writes the 1.0.0-compatible IV:TAG:DATA format', () => {
+    const key = crypto.generateKey();
+    run(['encrypt', '--key', key], { cwd: dir });
+    const parts = fs.readFileSync(path.join(dir, '.env.lock'), 'utf8').split(':');
+    assert.strictEqual(parts.length, 3);
+    assert.match(parts[0], /^[0-9a-f]{24}$/);
+    assert.match(parts[1], /^[0-9a-f]{32}$/);
+  });
+
+  it('uses the provided key (--key and -k) and does not print it', () => {
+    for (const flag of ['--key', '-k']) {
+      const key = crypto.generateKey();
+      const result = run(['encrypt', flag, key, '--force'], { cwd: dir });
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.ok(!result.stdout.includes('Generated a new key'));
+      assert.ok(!result.stdout.includes(key));
+      assert.ok(crypto.decrypt(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), key).includes('TEST_VAR1'));
     }
   });
 
-  it('should encrypt .env file successfully', () => {
-    const output = runCLI(`encrypt --input "${testEnvPath}" --output "${testDir}/.env.lock"`);
-    assert.ok(output.includes('Encrypted'));
-    assert.ok(output.includes('OXOG_ENV_KEY='));
-    assert.ok(fs.existsSync(path.join(testDir, '.env.lock')));
-  });
-
-  it('should generate new key when not provided', () => {
-    const output = runCLI(`encrypt --input "${testEnvPath}" --output "${testDir}/.env.lock"`);
-    const match = output.match(/OXOG_ENV_KEY=([0-9a-f]{64})/);
-    assert.ok(match);
-    assert.strictEqual(match[1].length, 64);
-  });
-
-  it('should use provided key', () => {
+  it('accepts --option=value syntax', () => {
     const key = crypto.generateKey();
-    const output = runCLI(`encrypt --key ${key} --input "${testEnvPath}" --output "${testDir}/.env.lock"`);
-    assert.ok(output.includes('Encrypted'));
-    assert.ok(!output.includes('Generated new encryption key'));
+    const result = run(['encrypt', `--key=${key}`, '--output=out.lock'], { cwd: dir });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(fs.existsSync(path.join(dir, 'out.lock')));
   });
 
-  it('should use -k shorthand for key', () => {
+  it('uses OXOG_ENV_KEY from the environment', () => {
     const key = crypto.generateKey();
-    const output = runCLI(`encrypt -k ${key} --input "${testEnvPath}" --output "${testDir}/.env.lock"`);
-    assert.ok(output.includes('Encrypted'));
+    const result = run(['encrypt'], { cwd: dir, env: { OXOG_ENV_KEY: key } });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.ok(!result.stdout.includes('OXOG_ENV_KEY='));
+    assert.ok(crypto.decrypt(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), key).includes('TEST_VAR2'));
   });
 
-  it('should use -i shorthand for input', () => {
-    const output = runCLI(`encrypt -i "${testEnvPath}" --output "${testDir}/.env.lock"`);
-    assert.ok(output.includes('Encrypted'));
+  it('reads the key from --key-file (trailing newline allowed, file may be outside cwd)', () => {
+    const keyDir = makeTempDir();
+    try {
+      const key = crypto.generateKey();
+      const keyFile = path.join(keyDir, 'key');
+      fs.writeFileSync(keyFile, `${key}\n`);
+      const result = run(['encrypt', '--key-file', keyFile], { cwd: dir });
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.ok(!result.stdout.includes(key));
+      assert.ok(crypto.decrypt(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), key).includes('TEST_VAR1'));
+    } finally {
+      fs.rmSync(keyDir, { recursive: true, force: true });
+    }
   });
 
-  it('should use -o shorthand for output', () => {
-    const output = runCLI(`encrypt --input "${testEnvPath}" -o "${testDir}/.env.lock"`);
-    assert.ok(output.includes('Encrypted'));
+  it('rejects --key together with --key-file, and unreadable key files', () => {
+    const both = run(['encrypt', '--key', crypto.generateKey(), '--key-file', 'k'], { cwd: dir });
+    assert.strictEqual(both.status, 1);
+    assert.match(both.stderr, /either --key or --key-file/);
+    const missing = run(['encrypt', '--key-file', 'missing-key-file'], { cwd: dir });
+    assert.strictEqual(missing.status, 1);
+    assert.match(missing.stderr, /Failed to read key file \(ENOENT\)/);
   });
 
-  it('should create valid encrypted file', () => {
+  it('supports -i and -o shorthands', () => {
+    fs.writeFileSync(path.join(dir, 'custom.env'), 'A=1');
     const key = crypto.generateKey();
-    runCLI(`encrypt --key ${key} --input "${testEnvPath}" --output "${testDir}/.env.lock"`);
+    const result = run(['encrypt', '-k', key, '-i', 'custom.env', '-o', 'custom.lock'], { cwd: dir });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(crypto.decrypt(fs.readFileSync(path.join(dir, 'custom.lock'), 'utf8'), key), 'A=1');
+  });
 
-    const encrypted = fs.readFileSync(path.join(testDir, '.env.lock'), 'utf8');
-    const parts = encrypted.trim().split(':');
-    assert.strictEqual(parts.length, 3);
+  it('warns on stderr about an empty input file but still encrypts it', () => {
+    fs.writeFileSync(path.join(dir, '.env'), '');
+    const result = run(['encrypt', '--key', crypto.generateKey()], { cwd: dir });
+    assert.strictEqual(result.status, 0);
+    assert.match(result.stderr, /Input file is empty/);
+    assert.ok(fs.existsSync(path.join(dir, '.env.lock')));
+  });
+});
+
+describe('CLI - Overwrite protection', () => {
+  let dir;
+  let key;
+  let original;
+
+  beforeEach(() => {
+    dir = makeTempDir();
+    key = crypto.generateKey();
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=one');
+    assert.strictEqual(run(['encrypt', '--key', key], { cwd: dir }).status, 0);
+    original = fs.readFileSync(path.join(dir, '.env.lock'), 'utf8');
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('refuses to replace an existing lock with one under a newly generated key', () => {
+    // Regression: `env-lock encrypt` without a key used to overwrite the lock
+    // with a fresh key, so the old key could no longer open it.
+    const result = run(['encrypt'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /already exists/);
+    assert.match(result.stderr, /--force/);
+    assert.strictEqual(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), original);
+  });
+
+  it('refuses to replace a lock that the given key cannot decrypt', () => {
+    const result = run(['encrypt', '--key', crypto.generateKey()], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /cannot be decrypted with this key/);
+    assert.strictEqual(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), original);
+  });
+
+  it('refuses to replace a file that is not a lock file', () => {
+    fs.writeFileSync(path.join(dir, 'notes.txt'), 'important notes');
+    const result = run(['encrypt', '--key', key, '-o', 'notes.txt'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'notes.txt'), 'utf8'), 'important notes');
+  });
+
+  it('re-encrypts in place when the same key is used (edit .env, run encrypt again)', () => {
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=two');
+    const result = run(['encrypt'], { cwd: dir, env: { OXOG_ENV_KEY: key } });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(crypto.decrypt(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), key), 'SECRET=two');
+  });
+
+  it('overwrites with --force / -f (key rotation)', () => {
+    for (const flag of ['--force', '-f']) {
+      const newKey = crypto.generateKey();
+      const result = run(['encrypt', '--key', newKey, flag], { cwd: dir });
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.strictEqual(crypto.decrypt(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), newKey), 'SECRET=one');
+    }
+  });
+
+  it('never encrypts a file onto itself, even with --force', () => {
+    const result = run(['encrypt', '--key', key, '-i', '.env', '-o', '.env', '--force'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /same file/);
+    assert.strictEqual(fs.readFileSync(path.join(dir, '.env'), 'utf8'), 'SECRET=one');
+  });
+});
+
+describe('CLI - Atomic writes', () => {
+  let dir;
+
+  beforeEach(() => {
+    dir = makeTempDir();
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('keeps the previous lock intact when the disk fills up mid-write', () => {
+    // Regression: fs.writeFileSync truncated .env.lock first, so ENOSPC left
+    // a half-written, undecryptable lock file behind.
+    const key = crypto.generateKey();
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=one');
+    assert.strictEqual(run(['encrypt', '--key', key], { cwd: dir }).status, 0);
+    const original = fs.readFileSync(path.join(dir, '.env.lock'), 'utf8');
+
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=two');
+    const result = run(['encrypt', '--key', key], { cwd: dir, nodeArgs: ['--require', ENOSPC_PRELOAD] });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Failed to write output file \(ENOSPC\)/);
+    assert.strictEqual(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), original);
+    assert.strictEqual(crypto.decrypt(original, key), 'SECRET=one');
+    assert.deepStrictEqual(fs.readdirSync(dir).sort(), ['.env', '.env.lock'], 'no temp file left behind');
+  });
+
+  it('preserves the permission bits of an existing lock file', { skip: process.platform === 'win32' }, () => {
+    const key = crypto.generateKey();
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=one');
+    run(['encrypt', '--key', key], { cwd: dir });
+    fs.chmodSync(path.join(dir, '.env.lock'), 0o640);
+    assert.strictEqual(run(['encrypt', '--key', key], { cwd: dir }).status, 0);
+    assert.strictEqual(fs.statSync(path.join(dir, '.env.lock')).mode & 0o777, 0o640);
+  });
+
+  it('replaces a symlinked output instead of writing through it', { skip: process.platform === 'win32' }, () => {
+    const key = crypto.generateKey();
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=one');
+    fs.writeFileSync(path.join(dir, 'target.lock'), crypto.encrypt('OLD=1', key));
+    fs.symlinkSync(path.join(dir, 'target.lock'), path.join(dir, '.env.lock'));
+    assert.strictEqual(run(['encrypt', '--key', key], { cwd: dir }).status, 0);
+    assert.ok(!fs.lstatSync(path.join(dir, '.env.lock')).isSymbolicLink());
+    assert.strictEqual(crypto.decrypt(fs.readFileSync(path.join(dir, 'target.lock'), 'utf8'), key), 'OLD=1');
+  });
+
+  it('reports write errors (missing output directory) on stderr', () => {
+    fs.writeFileSync(path.join(dir, '.env'), 'KEY=value');
+    const result = run(['encrypt', '--key', crypto.generateKey(), '--output', 'nonexistent_dir/output.lock'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Failed to write output file \(ENOENT\)/);
   });
 });
 
 describe('CLI - Decrypt Command', () => {
-  let testDir;
-  let testEnvLockPath;
-  let testKey;
+  let dir;
+  let key;
+  const content = 'DECRYPT_TEST=success\nANOTHER_VAR=value';
 
   beforeEach(() => {
-    testDir = path.join(__dirname, 'temp_cli_decrypt_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
-    testEnvLockPath = path.join(testDir, '.env.lock');
-
-    // Create encrypted test file
-    testKey = crypto.generateKey();
-    const testData = 'DECRYPT_VAR1=decrypted1\nDECRYPT_VAR2=decrypted2';
-    const encrypted = crypto.encrypt(testData, testKey);
-    fs.writeFileSync(testEnvLockPath, encrypted);
+    dir = makeTempDir();
+    key = crypto.generateKey();
+    fs.writeFileSync(path.join(dir, '.env.lock'), crypto.encrypt(content, key));
   });
 
   afterEach(() => {
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('prints exactly the plaintext on stdout (--key, -k, OXOG_ENV_KEY, --key-file)', () => {
+    fs.writeFileSync(path.join(dir, 'key.txt'), `${key}\n`);
+    /** @type {Array<[string[], Record<string, string>]>} */
+    const variants = [
+      [['decrypt', '--key', key], {}],
+      [['decrypt', '-k', key], {}],
+      [['decrypt'], { OXOG_ENV_KEY: key }],
+      [['decrypt', '--key-file', 'key.txt'], {}]
+    ];
+    for (const [args, env] of variants) {
+      const result = run(args, { cwd: dir, env });
+      assert.strictEqual(result.status, 0, result.stderr);
+      assert.strictEqual(result.stdout, `${content}\n`);
+      assert.strictEqual(result.stderr, '');
     }
   });
 
-  it('should decrypt file with --key option', () => {
-    const output = runCLI(`decrypt --key ${testKey} --input "${testEnvLockPath}"`);
-    assert.ok(output.includes('DECRYPT_VAR1=decrypted1'));
-    assert.ok(output.includes('DECRYPT_VAR2=decrypted2'));
+  it('supports -i for a custom input file', () => {
+    fs.renameSync(path.join(dir, '.env.lock'), path.join(dir, 'prod.lock'));
+    const result = run(['decrypt', '-k', key, '-i', 'prod.lock'], { cwd: dir });
+    assert.strictEqual(result.status, 0);
+    assert.strictEqual(result.stdout, `${content}\n`);
   });
 
-  it('should decrypt file with -k shorthand', () => {
-    const output = runCLI(`decrypt -k ${testKey} --input "${testEnvLockPath}"`);
-    assert.ok(output.includes('DECRYPT_VAR1=decrypted1'));
+  it('decrypts v1 envelopes written by 1.1.0 development builds', () => {
+    const payload = crypto.encrypt(content, key);
+    const checksum = require('node:crypto').createHash('sha256').update(payload).digest('hex');
+    fs.writeFileSync(path.join(dir, '.env.lock'), `v1|1763700000000|${checksum}|${payload}\n`);
+    const result = run(['decrypt', '-k', key], { cwd: dir });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(result.stdout, `${content}\n`);
   });
 
-  it('should decrypt file with OXOG_ENV_KEY environment variable', () => {
-    const output = runCLI(`decrypt --input "${testEnvLockPath}"`, {
-      env: { ...process.env, OXOG_ENV_KEY: testKey }
-    });
-    assert.ok(output.includes('DECRYPT_VAR1=decrypted1'));
+  it('fails with exit 1 and nothing on stdout for a wrong key', () => {
+    // Regression: errors were printed on stdout, so `env-lock decrypt > .env`
+    // wrote the error message into .env.
+    const result = run(['decrypt', '--key', crypto.generateKey()], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.strictEqual(result.stdout, '');
+    assert.match(result.stderr, /Decryption failed: wrong key, or the file is corrupted or was modified/);
+    assert.ok(!ANSI.test(result.stderr));
   });
 
-  it('should use -i shorthand for input', () => {
-    const output = runCLI(`decrypt --key ${testKey} -i "${testEnvLockPath}"`);
-    assert.ok(output.includes('DECRYPT_VAR1=decrypted1'));
+  it('fails loudly for a tampered lock file', () => {
+    const lock = fs.readFileSync(path.join(dir, '.env.lock'), 'utf8');
+    const tampered = lock.slice(0, -1) + (lock.endsWith('0') ? '1' : '0');
+    fs.writeFileSync(path.join(dir, '.env.lock'), tampered);
+    const result = run(['decrypt', '--key', key], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.strictEqual(result.stdout, '');
+    assert.match(result.stderr, /Decryption failed/);
   });
 
-  it('should output decrypted content to stdout', () => {
-    const output = runCLI(`decrypt --key ${testKey} --input "${testEnvLockPath}"`);
-    // Output should be parseable as .env content
-    assert.ok(output.includes('='));
-    assert.ok(!output.includes('Decrypted')); // Should not include status messages
+  it('fails when the key is missing', () => {
+    const result = run(['decrypt'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Decryption key not provided/);
+  });
+
+  it('fails for an empty lock file', () => {
+    fs.writeFileSync(path.join(dir, '.env.lock'), '');
+    const result = run(['decrypt', '--key', key], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Input file is empty/);
+  });
+
+  it('fails for a missing lock file', () => {
+    const result = run(['decrypt', '--key', key, '--input', 'nonexistent_file.lock'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /File not found: nonexistent_file\.lock/);
+  });
+
+  it('reports unreadable lock files', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+    fs.chmodSync(path.join(dir, '.env.lock'), 0o000);
+    const result = run(['decrypt', '--key', key], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Failed to read input file \(EACCES\)/);
   });
 });
 
 describe('CLI - Encrypt/Decrypt Round Trip', () => {
-  let testDir;
-  let testEnvPath;
-
-  beforeEach(() => {
-    testDir = path.join(__dirname, 'temp_cli_roundtrip_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
-    testEnvPath = path.join(testDir, '.env');
-
-    // Create test .env file with various data types
-    const testContent = `DATABASE_URL=postgresql://localhost:5432/db
-API_KEY="sk_test_123456"
-SECRET='my secret'
-DEBUG=true
-PORT=3000
-MULTILINE="line1
-line2"`;
-    fs.writeFileSync(testEnvPath, testContent);
-  });
-
-  afterEach(() => {
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true, force: true });
-    }
-  });
-
   it('should maintain data integrity through encrypt/decrypt cycle', () => {
-    const key = crypto.generateKey();
-    const originalContent = fs.readFileSync(testEnvPath, 'utf8');
-
-    // Encrypt
-    runCLI(`encrypt --key ${key} --input "${testEnvPath}" --output "${testDir}/.env.lock"`);
-
-    // Decrypt
-    const decrypted = runCLI(`decrypt --key ${key} --input "${testDir}/.env.lock"`);
-
-    // Parse both original and decrypted
-    const parser = require('../src/parser.js');
-    const originalParsed = parser.parse(originalContent);
-    const decryptedParsed = parser.parse(decrypted);
-
-    // Compare all values
-    assert.deepStrictEqual(decryptedParsed, originalParsed);
+    const dir = makeTempDir();
+    try {
+      const original = [
+        'DATABASE_URL=postgresql://localhost:5432/mydb',
+        'API_KEY=sk_test_1234567890abcdef',
+        'SECRET_TOKEN="my-secret-token-with-special-chars!@#$%"',
+        'MULTILINE="line1\\nline2\\nline3"',
+        'EMPTY_VALUE=',
+        'export EXPORTED=1'
+      ].join('\n');
+      fs.writeFileSync(path.join(dir, '.env'), original);
+      const key = crypto.generateKey();
+      assert.strictEqual(run(['encrypt', '--key', key], { cwd: dir }).status, 0);
+      const result = run(['decrypt', '--key', key], { cwd: dir });
+      assert.strictEqual(result.stdout, `${original}\n`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
 describe('CLI - Error Cases', () => {
-  it('should show error for unknown command', () => {
-    const result = runCLI('unknown-command');
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('Unknown command') ||
-        result.stdout.includes('Unknown command')
-      );
-    }
+  let dir;
+
+  beforeEach(() => {
+    dir = makeTempDir();
+    fs.writeFileSync(path.join(dir, '.env'), 'KEY=value');
   });
 
-  it('should show error for invalid key format in encrypt', () => {
-    const testDir = path.join(__dirname, 'temp_cli_error_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
-    const testEnvPath = path.join(testDir, '.env');
-    fs.writeFileSync(testEnvPath, 'KEY=value');
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 
-    const result = runCLI(`encrypt --key invalidkey --input "${testEnvPath}" --output "${testDir}/.env.lock"`);
+  it('should show error for unknown command', () => {
+    const result = run(['unknown-command'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Unknown command: unknown-command/);
+  });
 
-    fs.rmSync(testDir, { recursive: true, force: true });
+  it('should show error for unknown option', () => {
+    const result = run(['encrypt', '--bogus'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Unknown option: --bogus/);
+  });
 
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('Invalid key format') ||
-        result.stdout.includes('Invalid key format')
-      );
+  it('should show error for an unexpected extra argument', () => {
+    const result = run(['encrypt', 'extra'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Unexpected argument: extra/);
+  });
+
+  it('should show error for invalid key format in encrypt and decrypt', () => {
+    for (const command of ['encrypt', 'decrypt']) {
+      fs.writeFileSync(path.join(dir, '.env.lock'), 'a:b:c');
+      const result = run([command, '--key', 'invalidkey', '--force'], { cwd: dir });
+      assert.strictEqual(result.status, 1);
+      assert.match(result.stderr, /Invalid key format/);
     }
+    assert.strictEqual(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), 'a:b:c');
   });
 
   it('should show error when input file does not exist for encrypt', () => {
-    const result = runCLI('encrypt --input "nonexistent_file.env" --output "out.lock"');
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('not found') ||
-        result.stdout.includes('not found') ||
-        result.stderr.includes('Error')
-      );
+    const result = run(['encrypt', '--input', 'nonexistent_file.env'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /File not found/);
+  });
+
+  it('should show error when an option is missing its value', () => {
+    for (const args of [['encrypt', '--key'], ['encrypt', '--key', '--input', '.env'], ['encrypt', '--output='], ['decrypt', '-i']]) {
+      const result = run(args, { cwd: dir });
+      assert.strictEqual(result.status, 1, JSON.stringify(args));
+      assert.match(result.stderr, /requires a value/);
     }
   });
 
-  it('should show error when input file does not exist for decrypt', () => {
-    const key = crypto.generateKey();
-    const result = runCLI(`decrypt --key ${key} --input "nonexistent_file.lock"`);
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('not found') ||
-        result.stdout.includes('not found') ||
-        result.stderr.includes('Error')
-      );
-    }
-  });
-
-  it('should show error when decryption key is missing', () => {
-    const testDir = path.join(__dirname, 'temp_cli_nokey_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
-    const testEnvLockPath = path.join(testDir, '.env.lock');
-    fs.writeFileSync(testEnvLockPath, 'some:encrypted:data');
-
-    const result = runCLI(`decrypt --input "${testEnvLockPath}"`, {
-      env: { ...process.env, OXOG_ENV_KEY: undefined }
-    });
-
-    fs.rmSync(testDir, { recursive: true, force: true });
-
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('not provided') ||
-        result.stdout.includes('not provided')
-      );
-    }
-  });
-
-  it('should show error when --key option is missing a value', () => {
-    // BUG-004: CLI argument parsing should validate option values
-    const result = runCLI('encrypt --key');
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('requires a value') ||
-        result.stdout.includes('requires a value')
-      );
-    }
-  });
-
-  it('should show error when option value is another flag', () => {
-    // BUG-004: CLI should not accept another flag as an option value
-    const testDir = path.join(__dirname, 'temp_cli_flag_value_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
-    const testEnvPath = path.join(testDir, '.env');
-    fs.writeFileSync(testEnvPath, 'KEY=value');
-
-    const result = runCLI(`encrypt --key --input "${testEnvPath}"`);
-
-    fs.rmSync(testDir, { recursive: true, force: true });
-
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('requires a value') ||
-        result.stdout.includes('requires a value') ||
-        result.stderr.includes('Invalid key format') ||
-        result.stdout.includes('Invalid key format')
-      );
-    }
-  });
-});
-
-describe('CLI - Real World Scenario', () => {
-  let testDir;
-
-  beforeEach(() => {
-    testDir = path.join(__dirname, 'temp_cli_realworld_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
-  });
-
-  afterEach(() => {
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true, force: true });
-    }
-  });
-
-  it('should handle complete workflow: generate key, encrypt, decrypt', () => {
-    // Step 1: Generate key
-    const keyOutput = runCLI('generate-key');
-    const keyMatch = keyOutput.match(/OXOG_ENV_KEY=([0-9a-f]{64})/);
-    assert.ok(keyMatch);
-    const key = keyMatch[1];
-
-    // Step 2: Create .env file
-    const envPath = path.join(testDir, '.env');
-    fs.writeFileSync(envPath, `DATABASE_URL=postgresql://localhost/db
-API_KEY=sk_test_abc123
-SECRET=my_secret_value`);
-
-    // Step 3: Encrypt
-    const encryptOutput = runCLI(`encrypt --key ${key} --input "${envPath}" --output "${testDir}/.env.lock"`);
-    assert.ok(encryptOutput.includes('Encrypted'));
-    assert.ok(fs.existsSync(path.join(testDir, '.env.lock')));
-
-    // Step 4: Decrypt
-    const decryptOutput = runCLI(`decrypt --key ${key} --input "${testDir}/.env.lock"`);
-    assert.ok(decryptOutput.includes('DATABASE_URL=postgresql://localhost/db'));
-    assert.ok(decryptOutput.includes('API_KEY=sk_test_abc123'));
-    assert.ok(decryptOutput.includes('SECRET=my_secret_value'));
-
-    // Step 5: Verify encrypted file format (v1 format)
-    const encrypted = fs.readFileSync(path.join(testDir, '.env.lock'), 'utf8');
-    assert.ok(encrypted.startsWith('v1|'), 'Should use v1 format');
-
-    // Parse v1 format: v1|timestamp|checksum|IV:TAG:DATA
-    const metaParts = encrypted.trim().split('|');
-    assert.strictEqual(metaParts.length, 4);
-    assert.strictEqual(metaParts[0], 'v1'); // Version
-    assert.match(metaParts[1], /^\d+$/); // Timestamp
-    assert.match(metaParts[2], /^[0-9a-f]{64}$/); // SHA-256 checksum
-
-    // Verify payload format: IV:TAG:DATA
-    const payload = metaParts[3];
-    const parts = payload.split(':');
-    assert.strictEqual(parts.length, 3);
-    assert.match(parts[0], /^[0-9a-f]+$/); // IV
-    assert.match(parts[1], /^[0-9a-f]+$/); // Auth tag
-    assert.match(parts[2], /^[0-9a-f]+$/); // Encrypted data
-  });
-});
-
-describe('CLI - Additional Error Coverage', () => {
-  let testDir;
-
-  beforeEach(() => {
-    testDir = path.join(__dirname, 'temp_cli_errors_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
-  });
-
-  afterEach(() => {
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true, force: true });
-    }
-  });
-
-  it('should handle empty input file during encryption', () => {
-    const emptyFile = path.join(testDir, '.env');
-    fs.writeFileSync(emptyFile, '');
-
-    const result = runCLI(`encrypt --input "${emptyFile}" --output "${testDir}/.env.lock"`);
-
-    // Should generate warning about empty file
-    assert.ok(result.includes('OXOG_ENV_KEY') || result.error);
-  });
-
-  it('should handle file read error during encryption', () => {
-    const nonExistentFile = path.join(testDir, 'does-not-exist.env');
-
-    const result = runCLI(`encrypt --input "${nonExistentFile}" --output "${testDir}/.env.lock"`);
-
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('not found') || 
-        result.stdout.includes('not found')
-      );
-    }
-  });
-
-  it('should handle encryption failure', () => {
-    const testEnvPath = path.join(testDir, '.env');
-    fs.writeFileSync(testEnvPath, 'KEY=value');
-
-    // Invalid key format should fail
-    const result = runCLI(`encrypt --key invalid_key --input "${testEnvPath}" --output "${testDir}/.env.lock"`);
-
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('Invalid key format') ||
-        result.stdout.includes('Invalid key format')
-      );
-    }
-  });
-
-  it('should handle write error during encryption', () => {
-    const testEnvPath = path.join(testDir, '.env');
-    fs.writeFileSync(testEnvPath, 'KEY=value');
-
-    const key = crypto.generateKey();
-    // Use a path within a non-existent subdirectory to trigger write error
-    const invalidOutputPath = 'nonexistent_dir/output.lock';
-
-    const result = runCLI(`encrypt --key ${key} --input "${testEnvPath}" --output "${invalidOutputPath}"`);
-
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('Failed to write') ||
-        result.stdout.includes('Failed to write') ||
-        result.stderr.includes('ENOENT') ||
-        result.stdout.includes('ENOENT') ||
-        result.stderr.includes('Error')
-      );
-    }
-  });
-
-  it('should handle decryption with empty file', () => {
-    const emptyLockFile = path.join(testDir, '.env.lock');
-    fs.writeFileSync(emptyLockFile, '');
-
-    const key = crypto.generateKey();
-    const result = runCLI(`decrypt --key ${key} --input "${emptyLockFile}"`);
-
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('empty') ||
-        result.stdout.includes('empty') ||
-        result.stderr.includes('Decryption failed') ||
-        result.stdout.includes('Decryption failed')
-      );
-    }
-  });
-
-  it('should handle decryption failure with wrong key', () => {
-    const testLockFile = path.join(testDir, '.env.lock');
-    const correctKey = crypto.generateKey();
-    const wrongKey = crypto.generateKey();
-
-    const encrypted = crypto.encrypt('KEY=value', correctKey);
-    fs.writeFileSync(testLockFile, encrypted);
-
-    const result = runCLI(`decrypt --key ${wrongKey} --input "${testLockFile}"`);
-
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('Decryption failed') ||
-        result.stdout.includes('Decryption failed')
-      );
-    }
+  it('rejects paths that escape the working directory', () => {
+    const result = run(['encrypt', '--key', crypto.generateKey(), '--input', '../.env'], { cwd: dir });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /Path traversal detected/);
   });
 });
 
 describe('CLI - Symlink Security Tests', () => {
-  let testDir;
+  let dir;
 
   beforeEach(() => {
-    testDir = path.join(__dirname, 'temp_cli_symlink_' + Date.now());
-    fs.mkdirSync(testDir, { recursive: true });
+    dir = makeTempDir();
   });
 
   afterEach(() => {
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('should reject symlink directory pointing outside cwd for output', { skip: process.platform === 'win32' }, () => {
+    fs.writeFileSync(path.join(dir, '.env'), 'KEY=value');
+    const outside = makeTempDir();
+    try {
+      fs.symlinkSync(outside, path.join(dir, 'symlink-dir'));
+      const result = run(['encrypt', '--key', crypto.generateKey(), '--output', 'symlink-dir/output.lock'], { cwd: dir });
+      assert.strictEqual(result.status, 1);
+      assert.match(result.stderr, /Path must be within current directory/);
+      assert.deepStrictEqual(fs.readdirSync(outside), []);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
     }
   });
 
-  it('should reject symlink directory pointing outside cwd for output', () => {
-    // Create test .env file
-    const envPath = path.join(testDir, '.env');
-    fs.writeFileSync(envPath, 'KEY=value');
-
-    // Create symlink to /tmp (outside testDir)
-    const symlinkDir = path.join(testDir, 'symlink-dir');
+  it('should reject an input symlink pointing outside cwd', { skip: process.platform === 'win32' }, () => {
+    const outside = makeTempDir();
     try {
-      fs.symlinkSync('/tmp', symlinkDir);
-    } catch (err) {
-      // Skip if symlinks not supported (e.g., Windows without admin)
-      if (err.code === 'EPERM' || err.code === 'ENOSYS') {
-        return;
-      }
-      throw err;
-    }
-
-    // Try to encrypt with output in symlink directory
-    const key = crypto.generateKey();
-    const result = runCLI(`encrypt --key ${key} --input "${envPath}" --output "${symlinkDir}/output.lock"`, {
-      cwd: testDir
-    });
-
-    // Should fail because symlink points outside cwd
-    if (result.error) {
-      assert.ok(
-        result.stderr.includes('Path must be within current directory') ||
-        result.stdout.includes('Path must be within current directory') ||
-        result.stderr.includes('Error') ||
-        result.stdout.includes('Error')
-      );
+      fs.writeFileSync(path.join(outside, '.env'), 'KEY=value');
+      fs.symlinkSync(path.join(outside, '.env'), path.join(dir, '.env'));
+      const result = run(['encrypt', '--key', crypto.generateKey()], { cwd: dir });
+      assert.strictEqual(result.status, 1);
+      assert.match(result.stderr, /Path must be within current directory/);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
     }
   });
 
-  it('should allow symlink within cwd for input files', () => {
-    // Create actual .env file
-    const actualEnvPath = path.join(testDir, 'actual.env');
-    fs.writeFileSync(actualEnvPath, 'SYMLINK_TEST=value123');
-
-    // Create symlink to actual file
-    const symlinkPath = path.join(testDir, 'link.env');
-    try {
-      fs.symlinkSync(actualEnvPath, symlinkPath);
-    } catch (err) {
-      // Skip if symlinks not supported
-      if (err.code === 'EPERM' || err.code === 'ENOSYS') {
-        return;
-      }
-      throw err;
-    }
-
-    // Encrypt via symlink should work (symlink stays within cwd)
+  it('should allow symlink within cwd for input files', { skip: process.platform === 'win32' }, () => {
+    fs.writeFileSync(path.join(dir, 'actual.env'), 'SYMLINK_TEST=value123');
+    fs.symlinkSync(path.join(dir, 'actual.env'), path.join(dir, 'link.env'));
     const key = crypto.generateKey();
-    const outputPath = path.join(testDir, '.env.lock');
-    const result = runCLI(`encrypt --key ${key} --input "${symlinkPath}" --output "${outputPath}"`);
-
-    // Should succeed
-    assert.ok(
-      result.includes('Encrypted') ||
-      fs.existsSync(outputPath)
-    );
+    const result = run(['encrypt', '--key', key, '--input', 'link.env'], { cwd: dir });
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.strictEqual(crypto.decrypt(fs.readFileSync(path.join(dir, '.env.lock'), 'utf8'), key), 'SYMLINK_TEST=value123');
   });
 });

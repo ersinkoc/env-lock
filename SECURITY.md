@@ -14,7 +14,7 @@ We actively maintain and provide security updates for the following versions:
 
 | Version | Supported          | Security Status |
 | ------- | ------------------ | --------------- |
-| 1.1.x   | ✅ Fully Supported | Hardened        |
+| 1.2.x   | ✅ Fully Supported | Current         |
 | 1.0.x   | ⚠️ Limited Support | Legacy          |
 | < 1.0   | ❌ Not Supported   | EOL             |
 
@@ -66,38 +66,33 @@ We follow **coordinated disclosure**:
 
 ---
 
-## 🛡️ Security Features (v1.1.0+)
-
-Our current implementation includes multiple layers of security:
+## 🛡️ Security Features (v1.2.0)
 
 ### Cryptographic Security
-- ✅ **AES-256-GCM** authenticated encryption
-- ✅ **Random IV** generation per operation (96-bit)
-- ✅ **Authentication tags** for tamper detection (128-bit)
-- ✅ **Timing attack prevention** via constant-time error responses
-- ✅ **Cryptographically secure** random key generation
+- ✅ **AES-256-GCM** authenticated encryption (Node.js `crypto`, OpenSSL)
+- ✅ **Random IV** per encryption (96-bit, `crypto.randomBytes`)
+- ✅ **128-bit authentication tag**, length enforced and verified on every decryption; any change to IV, tag or ciphertext makes decryption fail
+- ✅ **Random 256-bit keys** from `crypto.randomBytes`; keys must be exactly 64 hex characters (no password-derived keys, so no KDF is involved)
+- ✅ **Generic error message** for every decryption failure (wrong key, tampering and malformed input look the same). The tag comparison itself is constant-time inside OpenSSL.
 
 ### Input Validation
 - ✅ **Input size limits** (10MB max) to prevent DoS
-- ✅ **Path traversal protection** in CLI operations
+- ✅ **Path traversal protection** in CLI operations (paths must stay inside the working directory)
 - ✅ **Environment key validation** (blocks `__proto__`, `NODE_OPTIONS`, etc.)
-- ✅ **Format validation** for all user inputs
+- ✅ **Linear-time parser** (no quadratic behaviour on long or malformed quoted values)
 
-### Access Control
-- ✅ **Rate limiting** (10 failed attempts per minute)
-- ✅ **Key-based authentication** for decryption
-- ✅ **Automatic lockout** after repeated failures
+### File Handling (CLI)
+- ✅ **Atomic writes**: temp file + fsync + rename, so `.env.lock` is never left truncated
+- ✅ **Overwrite protection**: `encrypt` will not replace a lock file the key cannot decrypt without `--force`, and never encrypts a file onto itself
+- ✅ **No plaintext written to disk**: `decrypt` prints to stdout only; errors go to stderr
+- ℹ️ `.env.lock` is created with default permissions (umask), and an existing file keeps its mode. The lock is ciphertext meant to be committed, so it is not restricted to 0600.
 
-### Memory Security
-- ✅ **Buffer cleanup** after cryptographic operations
-- ✅ **Sensitive data cleared** from memory
-- ✅ **Reduced exposure window** (95%+ improvement)
+### Memory Hygiene
+- ⚠️ **Best effort only**: key, IV, tag and plaintext buffers are zeroed after use, but the hex key and the decrypted text also exist as JavaScript strings that cannot be wiped.
 
 ### Operational Security
-- ✅ **TOCTOU fix** - atomic file operations
-- ✅ **Zero dependencies** - minimal attack surface
-- ✅ **Async operations** - prevents event loop blocking
-- ✅ **Comprehensive test coverage** (175 tests)
+- ✅ **Zero runtime dependencies**
+- ✅ **Async API** (`configAsync`) for servers
 
 ---
 
@@ -105,23 +100,10 @@ Our current implementation includes multiple layers of security:
 
 ### ⚠️ Important Limitations
 
-**Rate Limiting in Distributed Deployments:**
-
-The built-in rate limiting (10 failed attempts per minute) uses in-process memory and **does not scale across multiple processes or worker threads**. This is a known architectural limitation:
-
-- **Single Process:** ✅ Rate limiting works correctly
-- **Cluster Mode (multiple workers):** ⚠️ Rate limits apply per-process, not globally
-- **Horizontal Scaling (multiple servers):** ⚠️ Rate limits apply per-server, not globally
-
-**Impact:** In distributed deployments, an attacker can bypass rate limits by distributing requests across multiple workers or servers.
-
-**Mitigation Strategies:**
-1. **External Rate Limiting:** Use a Web Application Firewall (WAF) or API Gateway with distributed rate limiting (e.g., AWS WAF, Cloudflare, nginx)
-2. **Single Process Mode:** For sensitive applications, run in single-process mode
-3. **Monitoring:** Implement monitoring to detect distributed brute-force attempts
-4. **Strong Keys:** Use full 256-bit random keys (never weak or predictable keys)
-
-**Roadmap:** v2.0 will include pluggable rate limiter backends (Redis, Memcached) for distributed deployments.
+- **No rate limiting.** Versions 1.1.0-dev had an in-process "rate limiter". It was keyed by the *guessed* key, so it never slowed down brute force (every guess uses a different key), but it locked the real key out after 10 failures. It was removed in 1.2.0. Brute force is not a practical threat against a random 256-bit key, and anyone holding a committed `.env.lock` can try keys offline, out of reach of any limiter.
+- **No replay/rollback protection.** Someone with write access to the repository can swap `.env.lock` for an older valid lock encrypted with the same key. Review lock-file changes in code review, and rotate the key when you need to revoke old lock files.
+- **`config()` never throws.** If decryption fails (wrong key, tampered file) it logs an error (unless `silent`) and returns `{}`; your application keeps running without those variables. Check for required variables at startup.
+- **The legacy v1 envelope** (`v1|timestamp|checksum|...`, written only by unreleased 1.1.0 builds) carries an unauthenticated timestamp and an unkeyed SHA-256 checksum. They are not integrity protection; the GCM tag is.
 
 ### Out of Scope
 
@@ -136,13 +118,12 @@ The following are **NOT** security vulnerabilities:
 ### Threat Model
 
 **What we protect against:**
-- ✅ Encryption key brute force attacks (via rate limiting)
-- ✅ Timing side-channel attacks
-- ✅ Path traversal and directory injection
-- ✅ Environment variable pollution attacks
-- ✅ Memory exhaustion DoS
+- ✅ Reading secrets from a committed `.env.lock` without the key (AES-256-GCM, 256-bit random key)
 - ✅ Data tampering (via GCM auth tags)
-- ✅ Race condition exploits
+- ✅ Path traversal and directory injection in the CLI
+- ✅ Environment variable pollution attacks
+- ✅ Memory exhaustion DoS (size limits, linear-time parsing)
+- ✅ Truncated lock files after crashes (atomic writes)
 
 **What we DON'T protect against:**
 - ❌ Compromised encryption keys
@@ -150,6 +131,7 @@ The following are **NOT** security vulnerabilities:
 - ❌ Physical memory dumps
 - ❌ Compromised Node.js runtime
 - ❌ Supply chain attacks (we have zero deps)
+- ❌ Replacing `.env.lock` with an older valid version (replay)
 
 ---
 

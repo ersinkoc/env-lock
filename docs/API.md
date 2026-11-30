@@ -13,13 +13,12 @@ Complete API documentation for `@oxog/env-lock`.
   - [generateKey()](#generatekey)
   - [encrypt()](#encrypt)
   - [decrypt()](#decrypt)
-  - [clearRateLimit()](#clearratelimit) ⭐ New
+  - [clearRateLimit()](#clearratelimit) (deprecated)
 - [Parser API](#parser-api)
   - [parse()](#parse)
   - [stringify()](#stringify)
 - [Security Features](#security-features) 🔒 New
   - [Input Validation](#input-validation)
-  - [Rate Limiting](#rate-limiting)
   - [Memory Security](#memory-security)
   - [Path Security](#path-security)
 - [Constants](#constants)
@@ -28,6 +27,7 @@ Complete API documentation for `@oxog/env-lock`.
   - [decrypt](#cli-decrypt)
   - [generate-key](#cli-generate-key)
   - [help](#cli-help)
+  - [version](#cli-version)
 
 ---
 
@@ -537,32 +537,14 @@ const specialContent = stringify(special);
 
 ### clearRateLimit()
 
-⭐ **New in v1.1.0** - Clears the rate limit tracking for a specific key. Primarily for testing purposes.
+**Deprecated in v1.2.0, now a no-op.** Only available from `@oxog/env-lock/src/crypto`.
 
-#### Syntax
+The 1.1.0 development builds had an in-process limiter of 10 failed decryptions per minute, keyed by the key being tried. Because a brute-force attacker tries a different key every time, it never slowed an attack down, but it did lock the *correct* key out after 10 failures (for example 10 corrupted files). It was removed. A random 256-bit key cannot be brute forced, and a committed `.env.lock` can be attacked offline anyway, where no in-process limiter applies.
 
 ```javascript
-const { clearRateLimit } = require('@oxog/env-lock');
-clearRateLimit(keyHex);
+const { clearRateLimit } = require('@oxog/env-lock/src/crypto');
+clearRateLimit(keyHex); // does nothing, kept for compatibility
 ```
-
-#### Parameters
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `keyHex` | string | The encryption key (hex) to clear rate limit for |
-
-#### Returns
-
-- **void**: No return value
-
-#### Use Cases
-
-- Clearing rate limits in test suites
-- Resetting rate limits after key rotation
-- Development/debugging purposes
-
-**Note:** This function should not be exposed to end users in production as it could be used to bypass security rate limiting.
 
 ---
 
@@ -576,9 +558,7 @@ const {
   KEY_LENGTH,
   IV_LENGTH,
   AUTH_TAG_LENGTH,
-  MAX_INPUT_SIZE,
-  RATE_LIMIT_WINDOW,
-  MAX_FAILED_ATTEMPTS
+  MAX_INPUT_SIZE
 } = require('@oxog/env-lock');
 
 console.log(ALGORITHM);           // 'aes-256-gcm'
@@ -586,8 +566,6 @@ console.log(KEY_LENGTH);          // 32 (bytes)
 console.log(IV_LENGTH);           // 12 (bytes)
 console.log(AUTH_TAG_LENGTH);     // 16 (bytes)
 console.log(MAX_INPUT_SIZE);      // 10485760 (10MB)
-console.log(RATE_LIMIT_WINDOW);   // 60000 (1 minute in ms)
-console.log(MAX_FAILED_ATTEMPTS); // 10
 ```
 
 ### Security Constants (v1.1.0)
@@ -595,8 +573,7 @@ console.log(MAX_FAILED_ATTEMPTS); // 10
 | Constant | Value | Description |
 |----------|-------|-------------|
 | `MAX_INPUT_SIZE` | 10MB | Maximum input size for encryption/decryption (DoS prevention) |
-| `RATE_LIMIT_WINDOW` | 60000ms | Time window for rate limiting (1 minute) |
-| `MAX_FAILED_ATTEMPTS` | 10 | Maximum failed decryption attempts per window |
+| `RATE_LIMIT_WINDOW`, `MAX_FAILED_ATTEMPTS` | 60000, 10 | Deprecated, unused; only exported from `@oxog/env-lock/src/crypto` |
 
 ---
 
@@ -616,9 +593,13 @@ env-lock encrypt [options]
 
 | Option | Alias | Description | Default |
 |--------|-------|-------------|---------|
-| `--key <key>` | `-k` | Encryption key (hex) | Auto-generated |
+| `--key <key>` | `-k` | Encryption key (hex) | `$OXOG_ENV_KEY`, else auto-generated |
+| `--key-file <file>` | | Read the key from a file (whitespace trimmed) | |
 | `--input <file>` | `-i` | Input file path | `.env` |
 | `--output <file>` | `-o` | Output file path | `.env.lock` |
+| `--force` | `-f` | Replace an output file the key cannot decrypt | off |
+
+The output is written atomically (temporary file + rename). Without `--force`, `encrypt` exits with status 1 if the output file exists and cannot be decrypted with the key in use (including when a new key would be generated). Re-encrypting with the key that already opens the file needs no flag. Options also accept `--option=value`.
 
 #### Examples
 
@@ -671,7 +652,10 @@ env-lock decrypt [options]
 | Option | Alias | Description | Default |
 |--------|-------|-------------|---------|
 | `--key <key>` | `-k` | Decryption key (hex) | `$OXOG_ENV_KEY` |
+| `--key-file <file>` | | Read the key from a file | |
 | `--input <file>` | `-i` | Input file path | `.env.lock` |
+
+The plaintext is the only thing written to stdout. Errors go to stderr and the exit status is 1.
 
 #### Examples
 
@@ -750,13 +734,27 @@ Shows help information.
 env-lock help
 env-lock --help
 env-lock -h
+env-lock encrypt --help   # --help works after any command
 ```
+
+### CLI: version
+
+Prints the package version.
+
+```bash
+env-lock --version
+env-lock -v
+env-lock version
+```
+
+Exit status: `0` on success, `1` on any error (unknown command or option, bad key, failed decryption, refused overwrite).
 
 ---
 
 ## Type Definitions
 
 ```typescript
+// Shipped as src/index.d.ts (used automatically by TypeScript)
 // Runtime API
 interface ConfigOptions {
   path?: string;
@@ -766,7 +764,9 @@ interface ConfigOptions {
 }
 
 function config(options?: ConfigOptions): Record<string, string>;
+function configAsync(options?: ConfigOptions): Promise<Record<string, string>>;
 function load(options?: ConfigOptions): Record<string, string>;
+function loadAsync(options?: ConfigOptions): Promise<Record<string, string>>;
 
 // Encryption API
 function generateKey(): string;
@@ -782,6 +782,7 @@ const ALGORITHM: 'aes-256-gcm';
 const KEY_LENGTH: 32;
 const IV_LENGTH: 12;
 const AUTH_TAG_LENGTH: 16;
+const MAX_INPUT_SIZE: number;
 ```
 
 ---
@@ -792,9 +793,8 @@ const AUTH_TAG_LENGTH: 16;
 |-------|-------|----------|
 | `Text to encrypt must be a string` | Invalid input to `encrypt()` | Pass string value |
 | `Encryption key must be a non-empty string` | Missing or invalid key | Provide 64-char hex key |
-| `Key must be 32 bytes` | Wrong key length | Use `generateKey()` |
-| `Invalid cipher text format` | Corrupted encrypted data | Re-encrypt source |
-| `Invalid key or tampered data detected` | Wrong key or modified data | Check key and file |
+| `Key must be 32 bytes (64 hex characters)` | Key is not exactly 64 hex characters | Use `generateKey()` |
+| `Decryption failed: Invalid or corrupted data` | Wrong key, modified or malformed data | Check key and file |
 | `OXOG_ENV_KEY environment variable is not set` | Missing runtime key | Set environment variable |
 | `.env.lock file not found` | Missing encrypted file | Run `encrypt` command |
 
@@ -812,7 +812,7 @@ const AUTH_TAG_LENGTH: 16;
 - AES-256-GCM provides authenticated encryption
 - Random IVs prevent pattern analysis
 - Authentication tags detect tampering
-- Constant-time comparisons prevent timing attacks
+- Every decryption failure produces the same error message; the GCM tag check is constant-time inside OpenSSL
 
 ### Best Practices
 - ✅ Commit `.env.lock` (it's encrypted)
@@ -850,11 +850,19 @@ For browser environments, use alternative solutions or build-time encryption.
 
 ## Version History
 
-### v1.1.0 (Current)
+### v1.2.0 (Current)
+- Lock files are written as `IV:AUTH_TAG:DATA` again (readable by 1.0.0); v1 envelopes still decrypt
+- Removed the decryption rate limiter (`clearRateLimit()` is a no-op)
+- Strict key and ciphertext hex validation
+- Parser: inline comments after quoted values, `export` prefix, CRLF, escaped quotes in multiline values
+- CLI: `--force`, `--key-file`, `--version`, atomic writes, errors on stderr
+- TypeScript declarations, `exports` map, ESM named exports
+- See CHANGELOG.md for details
+
+### v1.1.0 (not published to npm)
 - **Security Hardening Release**
 - Added `configAsync()` and `loadAsync()` for non-blocking I/O
-- Added `clearRateLimit()` function for testing
-- Implemented rate limiting for decryption attempts (10 attempts per minute)
+- Added `clearRateLimit()` and rate limiting (removed again in 1.2.0)
 - Added input size validation (10MB max) for DoS prevention
 - Improved memory security with buffer zeroing
 - Added path traversal protection with symlink resolution

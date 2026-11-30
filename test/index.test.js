@@ -387,6 +387,7 @@ describe('index.js - config() Options', () => {
     process.chdir(originalCwd);
 
     assert.strictEqual(result.OPT_VAR, 'option_value');
+    assert.strictEqual(logged, true, 'success message is logged by default');
   });
 });
 
@@ -1164,5 +1165,69 @@ describe('index.js - configAsync() Asynchronous API', () => {
 
     assert.strictEqual(result.LOAD_ASYNC_VAR, 'loaded');
     assert.strictEqual(process.env.LOAD_ASYNC_VAR, 'loaded');
+  });
+});
+
+describe('index.js - Loading real-world .env syntax', () => {
+  const os = require('node:os');
+  let dir;
+  const saved = {};
+  const keys = ['OXOG_ENV_KEY', 'ELT_QUOTED', 'ELT_EXPORTED', 'ELT_AFTER'];
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-lock-index-'));
+    for (const k of keys) {
+      saved[k] = process.env[k];
+      delete process.env[k];
+    }
+  });
+
+  afterEach(() => {
+    for (const k of keys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('loads quoted values with inline comments and export prefixes', async () => {
+    // Regression: a lock whose .env ended in `KEY="value" # comment` loaded
+    // nothing at all, and `export KEY=...` lines were dropped.
+    const key = crypto.generateKey();
+    const lockPath = path.join(dir, '.env.lock');
+    fs.writeFileSync(lockPath, crypto.encrypt('export ELT_EXPORTED=1\nELT_AFTER=2\nELT_QUOTED="db password" # production', key));
+    process.env.OXOG_ENV_KEY = key;
+
+    const { config, configAsync } = require('../src/index.js');
+    assert.deepStrictEqual(config({ path: lockPath, silent: true }), { ELT_EXPORTED: '1', ELT_AFTER: '2', ELT_QUOTED: 'db password' });
+    assert.strictEqual(process.env.ELT_QUOTED, 'db password');
+    assert.strictEqual(process.env.ELT_EXPORTED, '1');
+    assert.deepStrictEqual(await configAsync({ path: lockPath, silent: true, override: true }), { ELT_EXPORTED: '1', ELT_AFTER: '2', ELT_QUOTED: 'db password' });
+  });
+
+  it('accepts a key with a trailing newline in OXOG_ENV_KEY', () => {
+    const key = crypto.generateKey();
+    const lockPath = path.join(dir, '.env.lock');
+    fs.writeFileSync(lockPath, crypto.encrypt('ELT_AFTER=ok', key));
+    process.env.OXOG_ENV_KEY = `${key}\n`;
+    const { config } = require('../src/index.js');
+    assert.deepStrictEqual(config({ path: lockPath, silent: true }), { ELT_AFTER: 'ok' });
+  });
+
+  it('exports the documented constants from the main entry', () => {
+    const envLock = require('../src/index.js');
+    assert.strictEqual(envLock.ALGORITHM, 'aes-256-gcm');
+    assert.strictEqual(envLock.KEY_LENGTH, 32);
+    assert.strictEqual(envLock.IV_LENGTH, 12);
+    assert.strictEqual(envLock.AUTH_TAG_LENGTH, 16);
+    assert.strictEqual(envLock.MAX_INPUT_SIZE, 10 * 1024 * 1024);
+  });
+
+  it('exposes every export as an ESM named export', async () => {
+    const esm = await import('../src/index.js');
+    const cjs = require('../src/index.js');
+    for (const name of Object.keys(cjs)) {
+      assert.strictEqual(esm[name], cjs[name], name);
+    }
   });
 });

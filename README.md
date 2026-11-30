@@ -12,27 +12,25 @@ Safely commit encrypted environment variables to version control while keeping s
 ## Features
 
 ### Core Features
-- **🔐 Military-Grade Encryption**: AES-256-GCM authenticated encryption
+- **🔐 Authenticated Encryption**: AES-256-GCM with a random 96-bit IV per encryption and a 128-bit tag
 - **🚀 Zero Dependencies**: Uses only native Node.js modules
-- **📦 Lightweight**: Minimal footprint, maximum security
-- **🔑 Key Management**: Secure key generation and management
-- **🛠️ CLI & Runtime API**: Flexible usage patterns
-- **✨ Simple API**: Drop-in replacement for dotenv
-- **🔒 Tamper Detection**: GCM authentication prevents data tampering
+- **📦 Lightweight**: Minimal footprint
+- **🔑 Key Management**: Random 256-bit keys from `crypto.randomBytes` (no password-derived keys)
+- **🛠️ CLI & Runtime API**: Flexible usage patterns, CommonJS, ESM and TypeScript types
+- **✨ dotenv-style API**: `config()` / `load()` with `path`, `override` and `silent` options (see [differences](#q-is-this-compatible-with-dotenv))
+- **🔒 Tamper Detection**: Any change to the IV, tag or ciphertext makes decryption fail
 
-### 🔒 Security Features (v1.1.0+)
-- **⚡ Async Operations**: Non-blocking I/O for production servers
-- **🛡️ Rate Limiting**: Prevents brute force attacks (10 attempts/min)*
-- **🚫 Input Validation**: 10MB size limits prevent DoS attacks
-- **🔐 Memory Security**: Best-effort buffer cleanup after crypto operations
-- **🛑 Path Protection**: Prevents directory traversal and symlink attacks in CLI
-- **🔑 Key Validation**: Blocks dangerous environment variable names (max 256 chars)
-- **⏱️ Timing Attack Prevention**: Constant-time error responses
-- **🏃 Race Condition Fixes**: Atomic file operations (TOCTOU prevention)
+### Hardening Details
+- **⚡ Async Operations**: `configAsync()` / `loadAsync()` for non-blocking I/O
+- **🚫 Input Validation**: 10MB size limit; keys must be exactly 64 hex characters
+- **🔐 Memory Hygiene**: Best effort only: key/IV/tag buffers are zeroed after use, but JavaScript cannot guarantee that strings holding the key or plaintext are wiped
+- **🛑 Path Protection**: The CLI only reads and writes files inside the current directory (symlinks are resolved)
+- **🔑 Variable Name Validation**: `NODE_OPTIONS`, `__proto__` and other dangerous or malformed names are never injected into `process.env`
+- **🤐 Generic Errors**: Every decryption failure reports the same message, so a wrong key cannot be told apart from modified data
+- **💾 Atomic Writes**: The CLI writes `.env.lock` to a temporary file and renames it into place, so a crash or full disk never leaves a truncated lock file
+- **🛟 Overwrite Protection**: `encrypt` refuses to replace a lock file the key cannot open unless you pass `--force`
 
-**Security Posture:** 8.5/10 - Production ready for single-process deployments ✅
-
-> **⚠️ Important:** Rate limiting is per-process only. For distributed deployments (cluster mode, multiple servers), use external rate limiting (WAF, API Gateway). See [SECURITY.md](./SECURITY.md) for details.
+> **Note on brute force:** there is no rate limiting. None is needed for a random 256-bit key, and an attacker holding a committed `.env.lock` can try keys offline anyway, so a limiter inside the library would add nothing. Keep the key secret and random. See [SECURITY.md](./SECURITY.md).
 
 ## Installation
 
@@ -143,12 +141,22 @@ env-lock encrypt --key abcd1234...
 
 # Encrypt custom files
 env-lock encrypt --input .env.production --output .env.production.lock
+
+# Re-encrypt after editing .env (the existing lock is replaced because the key opens it)
+OXOG_ENV_KEY=abcd1234... env-lock encrypt
+
+# Read the key from a file instead of the command line
+env-lock encrypt --key-file ~/.secrets/myapp.key
 ```
 
 **Options:**
-- `--key, -k`: Encryption key (hex). If not provided, generates a new one
+- `--key, -k`: Encryption key (hex). Default: `OXOG_ENV_KEY`, otherwise a new key is generated and printed
+- `--key-file`: Read the key from a file (surrounding whitespace is ignored)
 - `--input, -i`: Input file path (default: `.env`)
 - `--output, -o`: Output file path (default: `.env.lock`)
+- `--force, -f`: Replace an existing output file that the key cannot decrypt (a different key, a newly generated key, or a file that is not a lock file). Without it, `encrypt` exits with status 1 and leaves the file untouched.
+
+A key given with `--key` is visible in the process list and shell history; prefer `OXOG_ENV_KEY` or `--key-file`.
 
 #### `decrypt` - Decrypt .env.lock to stdout
 
@@ -165,7 +173,10 @@ env-lock decrypt --input .env.production.lock
 
 **Options:**
 - `--key, -k`: Decryption key (hex). Can also use `OXOG_ENV_KEY` env var
+- `--key-file`: Read the key from a file
 - `--input, -i`: Input file path (default: `.env.lock`)
+
+Only the decrypted content goes to stdout; errors go to stderr with exit status 1, so `env-lock decrypt > .env` never writes an error message into `.env`.
 
 #### `generate-key` - Generate a new encryption key
 
@@ -182,11 +193,14 @@ env-lock generate-key
 # ======================================================================
 ```
 
-#### `help` - Show help information
+#### `help` / `version`
 
 ```bash
-env-lock help
+env-lock help        # also --help, -h (works after any command)
+env-lock --version   # also -v, version
 ```
+
+Exit status is `0` on success and `1` on any error.
 
 ## Runtime API
 
@@ -230,7 +244,7 @@ console.log(key); // 64-character hex string
 // Encrypt data
 const plaintext = 'SECRET_KEY=my-secret-value';
 const encrypted = encrypt(plaintext, key);
-console.log(encrypted); // IV:AUTH_TAG:ENCRYPTED_DATA
+console.log(encrypted); // IV:AUTH_TAG:ENCRYPTED_DATA (hex)
 
 // Decrypt data
 const decrypted = decrypt(encrypted, key);
@@ -243,14 +257,12 @@ console.log(decrypted); // SECRET_KEY=my-secret-value
 const { parse, stringify } = require('@oxog/env-lock');
 
 // Parse .env content
-const content = 'KEY=value\nOTHER_KEY=other value';
-const parsed = parse(content);
+const parsed = parse('KEY=value\nOTHER_KEY=other value');
 console.log(parsed); // { KEY: 'value', OTHER_KEY: 'other value' }
 
 // Stringify to .env format
-const obj = { KEY: 'value', OTHER_KEY: 'other value' };
-const content = stringify(obj);
-console.log(content); // KEY=value\nOTHER_KEY=other value
+const content = stringify({ KEY: 'value', OTHER_KEY: 'other value' });
+console.log(content); // KEY=value\nOTHER_KEY="other value"
 ```
 
 > **⚠️ Important:** Unquoted values are truncated at the first `#` character (inline comment support). Values containing `#` (like color codes or URLs with fragments) must be quoted:
@@ -260,6 +272,8 @@ console.log(content); // KEY=value\nOTHER_KEY=other value
 > URL="https://ex.com#" # ✅ Quotes preserve # character
 > ```
 
+Supported syntax: `KEY=value`, `export KEY=value`, `'single'` and `"double"` quotes (each may be followed by a `# comment`), multiline double-quoted values, `\n \r \t \" \\` escapes in double quotes, and LF or CRLF line endings. Variable expansion (`${OTHER}`) and backtick quotes are not supported.
+
 ## How It Works
 
 ### Encryption Process
@@ -267,7 +281,7 @@ console.log(content); // KEY=value\nOTHER_KEY=other value
 1. **Key Generation**: A 32-byte (256-bit) encryption key is randomly generated
 2. **IV Generation**: A unique 12-byte initialization vector is created for each encryption
 3. **AES-256-GCM Encryption**: Content is encrypted using authenticated encryption
-4. **Output Format**: Result is stored as `IV:AUTH_TAG:ENCRYPTED_DATA` (all in hex)
+4. **Output Format**: Result is stored as `IV:AUTH_TAG:ENCRYPTED_DATA` (all in hex). Files in the `v1|timestamp|checksum|IV:AUTH_TAG:ENCRYPTED_DATA` form written by 1.1.0 development builds can still be decrypted; their timestamp and SHA-256 checksum are not authenticated and are not a security feature: the GCM tag alone protects integrity.
 
 ### Decryption Process
 
@@ -284,7 +298,8 @@ console.log(content); // KEY=value\nOTHER_KEY=other value
 - **Random IVs**: Each encryption uses a unique initialization vector
 - **Tamper Detection**: GCM authentication tag prevents data modification
 - **No Dependencies**: Zero third-party dependencies reduces attack surface
-- **Secure Key Storage**: Keys are never stored in the codebase
+- **Secure Key Storage**: Keys are never written next to the lock file or logged; the only time the CLI prints a key is when it generates a new one for you
+- **No replay protection**: an attacker who can write to your repository can replace `.env.lock` with an *older* valid lock file for the same key. Review changes to lock files like any other code.
 
 ## Best Practices
 
@@ -325,8 +340,8 @@ envLock.config({ path: `.env.${process.env.NODE_ENV}.lock` });
 # Generate new key
 env-lock generate-key
 
-# Re-encrypt with new key
-env-lock encrypt --key NEW_KEY_HERE
+# Re-encrypt with new key (--force: the old lock cannot be opened with the new key)
+env-lock encrypt --key-file new.key --force
 
 # Update OXOG_ENV_KEY in all environments
 # Deploy updated .env.lock file
@@ -368,7 +383,7 @@ CMD ["node", "index.js"]
 
 ### Q: Is this compatible with dotenv?
 
-**A:** Yes! The API is designed to be a drop-in replacement. Just replace `require('dotenv')` with `require('@oxog/env-lock')`.
+**A:** Mostly. `config()`/`load()` accept the familiar `path`, `encoding`, `override` and `silent` options and read the same `.env` syntax (including `export` and inline comments). Differences: `config()` returns the parsed object directly instead of `{ parsed }` / `{ error }`, it reads an encrypted `.env.lock` (decrypted with `OXOG_ENV_KEY`) rather than a plain `.env`, and it never throws: failures return `{}` and are logged unless `silent`.
 
 ### Q: How do I share keys with my team?
 
@@ -410,14 +425,7 @@ MIT © Ersin Koc
 
 ## Changelog
 
-### v1.0.0 (Initial Release)
-
-- AES-256-GCM encryption for .env files
-- Zero dependencies
-- CLI tool for encrypt/decrypt operations
-- Runtime API for loading encrypted environment variables
-- Custom .env parser
-- Comprehensive documentation
+See [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 

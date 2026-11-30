@@ -113,8 +113,9 @@ npm start
 # 1. Update your .env file
 echo "NEW_VARIABLE=new_value" >> .env
 
-# 2. Re-encrypt
-npx env-lock encrypt
+# 2. Re-encrypt with the existing key (without a key, env-lock refuses to
+#    replace .env.lock with one encrypted under a new key)
+OXOG_ENV_KEY=your_existing_key npx env-lock encrypt
 
 # 3. Commit updated .env.lock
 git add .env.lock
@@ -362,14 +363,14 @@ Regularly rotate your encryption keys for security:
 ### Step 1: Generate New Key
 
 ```bash
-npx env-lock generate-key > new-key.txt
+npx env-lock generate-key | grep -o '[0-9a-f]\{64\}' > new-key.txt
 ```
 
 ### Step 2: Re-encrypt with New Key
 
 ```bash
-# Use new key to encrypt
-npx env-lock encrypt --key $(cat new-key.txt)
+# Use new key to encrypt (--force: the old lock cannot be opened with the new key)
+npx env-lock encrypt --key-file new-key.txt --force
 ```
 
 ### Step 3: Update All Environments

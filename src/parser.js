@@ -9,16 +9,52 @@
  */
 
 /**
+ * True when text[from..] is only whitespace, optionally followed by a # comment.
+ * @param {string} text
+ * @param {number} from
+ * @returns {boolean}
+ */
+function isTrailer(text, from) {
+  let i = from;
+  while (i < text.length && (text[i] === ' ' || text[i] === '\t' || text[i] === '\r')) i++;
+  return i === text.length || text[i] === '#';
+}
+
+/**
+ * Finds the closing quote of a quoted value on one line. A quote only closes
+ * the value when it is followed by nothing but whitespace or a `#` comment, so
+ * values such as `"say "hi" now"` keep their inner quotes. Runs in linear time.
+ *
+ * @param {string} text - Text after the opening quote
+ * @param {string} quote - `"` or `'`
+ * @returns {number} Index of the closing quote, or -1
+ */
+function findClosingQuote(text, quote) {
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quote === '"' && char === '\\') {
+      i++; // skip the escaped character
+      continue;
+    }
+    if (char === quote && isTrailer(text, i + 1)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
  * Parses .env file content into a key-value object
  *
  * Supports:
- * - KEY=VALUE format
- * - Comments starting with # (full line only)
- * - Single and double quoted values
+ * - KEY=VALUE format, with an optional `export ` prefix
+ * - LF and CRLF line endings
+ * - Comments starting with # (full line, or after a value)
+ * - Single and double quoted values, followed by an optional # comment
  * - Empty lines
  * - Whitespace trimming
  * - Multiline values in double quotes
- * - Escape sequences in double quotes (\n, \r, \t, \", \\)
+ * - Escape sequences in double quotes (\\n, \\r, \\t, \\", \\\\)
  *
  * Inline Comment Behavior:
  * - Unquoted values: Truncated at first # character (inline comment support)
@@ -38,20 +74,28 @@ function parse(content) {
   }
 
   const result = {};
-  const lines = content.split('\n');
+  const lines = content.split(/\r?\n/);
   let i = 0;
 
-  while (i < lines.length) {
-    let line = lines[i].trim();
-
-    // Skip empty lines
-    if (line === '') {
-      i++;
-      continue;
+  // nextClosing[j]: first line >= j holding a closing double quote (-1 if none).
+  // Computed once, on first use, so malformed input cannot cause quadratic scans.
+  let nextClosing = null;
+  const findClosingLine = (from) => {
+    if (nextClosing === null) {
+      nextClosing = new Array(lines.length + 1);
+      nextClosing[lines.length] = -1;
+      for (let j = lines.length - 1; j >= 0; j--) {
+        nextClosing[j] = findClosingQuote(lines[j], '"') !== -1 ? j : nextClosing[j + 1];
+      }
     }
+    return from < lines.length ? nextClosing[from] : -1;
+  };
 
-    // Skip comments
-    if (line.startsWith('#')) {
+  while (i < lines.length) {
+    const line = lines[i].trim();
+
+    // Skip empty lines and comments
+    if (line === '' || line.startsWith('#')) {
       i++;
       continue;
     }
@@ -65,8 +109,8 @@ function parse(content) {
       continue;
     }
 
-    // Extract key and value
-    const key = line.substring(0, equalIndex).trim();
+    // Extract key (dropping a shell-style `export ` prefix) and value
+    const key = line.substring(0, equalIndex).trim().replace(/^export\s+/, '');
     let value = line.substring(equalIndex + 1).trim();
 
     // Skip if key is empty
@@ -75,59 +119,44 @@ function parse(content) {
       continue;
     }
 
-    // Handle quoted values
-    if (value.length > 0) {
-      const firstChar = value[0];
-      const lastChar = value[value.length - 1];
+    const firstChar = value[0];
 
-      // Handle single quotes
-      if (firstChar === "'" && lastChar === "'") {
-        value = value.substring(1, value.length - 1);
-      }
-      // Handle double quotes (may span multiple lines)
-      else if (firstChar === '"') {
-        // Check if the quote is closed on the same line
-        if (lastChar === '"' && value.length > 1) {
-          // Remove surrounding quotes
-          value = value.substring(1, value.length - 1);
-          // Handle escape sequences in double quotes
-          value = unescapeValue(value);
-        } else {
-          // Multi-line value: collect lines until we find closing quote
-          // Use array to avoid O(n²) string concatenation
-          const multilineLines = [value.substring(1)]; // Remove opening quote
-          i++;
-          let foundClosingQuote = false;
-
-          while (i < lines.length) {
-            const nextLine = lines[i];
-            const trimmedNextLine = nextLine.trimEnd();
-
-            if (trimmedNextLine.endsWith('"')) {
-              // Add line without trailing whitespace, then remove closing quote
-              multilineLines.push(trimmedNextLine.substring(0, trimmedNextLine.length - 1));
-              foundClosingQuote = true;
-              break;
-            }
-
-            multilineLines.push(nextLine);
-            i++;
-          }
-
-          // If no closing quote found, throw an error instead of silently continuing
-          if (!foundClosingQuote) {
-            throw new Error(`Unclosed double quote for key "${key}" at end of file`);
-          }
-
-          value = unescapeValue(multilineLines.join('\n'));
-        }
-      }
-      // Unquoted value - take everything up to first # (inline comment)
-      else {
+    if (firstChar === "'") {
+      const close = findClosingQuote(value.substring(1), "'");
+      if (close !== -1) {
+        value = value.substring(1, close + 1);
+      } else {
+        // No closing quote: keep the value literally, minus any inline comment
         const commentIndex = value.indexOf('#');
         if (commentIndex !== -1) {
           value = value.substring(0, commentIndex).trim();
         }
+      }
+    } else if (firstChar === '"') {
+      const rest = value.substring(1);
+      const close = findClosingQuote(rest, '"');
+      if (close !== -1) {
+        value = unescapeValue(rest.substring(0, close));
+      } else {
+        // Multi-line value: everything up to the next line that closes the quote
+        const j = findClosingLine(i + 1);
+        if (j !== -1) {
+          const closingLine = lines[j];
+          const multilineLines = [rest, ...lines.slice(i + 1, j), closingLine.substring(0, findClosingQuote(closingLine, '"'))];
+          value = unescapeValue(multilineLines.join('\n'));
+          i = j;
+        } else if (rest.length > 0 && rest.endsWith('"')) {
+          // Single line ending in an escaped quote (KEY="abc\\"): kept for compatibility
+          value = unescapeValue(rest.substring(0, rest.length - 1));
+        } else {
+          throw new Error(`Unclosed double quote for key "${key}" at end of file`);
+        }
+      }
+    } else {
+      // Unquoted value - take everything up to first # (inline comment)
+      const commentIndex = value.indexOf('#');
+      if (commentIndex !== -1) {
+        value = value.substring(0, commentIndex).trim();
       }
     }
 
@@ -138,20 +167,15 @@ function parse(content) {
   return result;
 }
 
+const ESCAPES = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
+
 /**
  * Unescapes common escape sequences in double-quoted values
  * @param {string} value - The value to unescape
  * @returns {string} Unescaped value
  */
 function unescapeValue(value) {
-  // Use a placeholder for escaped backslashes to prevent double-unescaping
-  return value
-    .replace(/\\\\/g, '\x00')   // Temporarily replace \\\\ with null byte
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\r')
-    .replace(/\\t/g, '\t')
-    .replace(/\\"/g, '"')
-    .replace(/\x00/g, '\\');    // Restore backslashes
+  return value.replace(/\\([nrt"\\])/g, (_, char) => ESCAPES[char]);
 }
 
 /**
@@ -168,8 +192,9 @@ function stringify(obj) {
   const lines = [];
 
   for (const [key, value] of Object.entries(obj)) {
-    // Skip invalid keys
-    if (!key || typeof key !== 'string') {
+    // Skip keys that cannot be written as a single KEY=VALUE line (a newline
+    // in a key would otherwise inject an extra variable)
+    if (!key || /[=\r\n#]/.test(key) || key.trim() !== key) {
       continue;
     }
 
@@ -184,7 +209,8 @@ function stringify(obj) {
       stringValue.includes('"') ||
       stringValue.includes('\\') ||
       stringValue.includes('#') ||
-      stringValue.includes(' ');
+      stringValue.includes(' ') ||
+      stringValue.startsWith("'");
 
     if (needsQuotes) {
       // Escape special characters and wrap in double quotes

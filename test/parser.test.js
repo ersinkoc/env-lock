@@ -55,6 +55,7 @@ describe('parser.js - Basic Parsing', () => {
   });
 
   it('should handle non-string input', () => {
+    // @ts-expect-error -- runtime validation of a non-string argument
     const result = parser.parse(123);
     assert.deepStrictEqual(result, {});
   });
@@ -439,5 +440,77 @@ PATH="C:\\\\Users\\\\Documents"`;
     const reparsed = parser.parse(stringified);
 
     assert.deepStrictEqual(reparsed, parsed);
+  });
+});
+
+describe('parser.js - dotenv compatibility regressions', () => {
+  it('ends a double-quoted value at the quote when followed by an inline comment', () => {
+    // Regression: the closing quote was only recognised at the very end of the
+    // line, so `KEY="a" # note` swallowed every following line (or threw at EOF).
+    assert.deepStrictEqual(parser.parse('KEY="a" # comment\nNEXT=b\nLAST="x"'), { KEY: 'a', NEXT: 'b', LAST: 'x' });
+    assert.deepStrictEqual(parser.parse('KEY="a b"   # comment with "quotes"'), { KEY: 'a b' });
+    assert.deepStrictEqual(parser.parse('KEY="a"#tight'), { KEY: 'a' });
+  });
+
+  it('strips single quotes when followed by an inline comment', () => {
+    assert.deepStrictEqual(parser.parse("KEY='a # not a comment' # comment"), { KEY: 'a # not a comment' });
+  });
+
+  it('keeps quotes inside quoted values', () => {
+    assert.deepStrictEqual(parser.parse('KEY="say "hi" now"'), { KEY: 'say "hi" now' });
+    assert.deepStrictEqual(parser.parse("KEY='it's'"), { KEY: "it's" });
+    assert.deepStrictEqual(parser.parse("KEY='unclosed # comment"), { KEY: "'unclosed" });
+  });
+
+  it('supports the `export` prefix', () => {
+    assert.deepStrictEqual(parser.parse('export KEY=v\nexport\tOTHER="w"\nexport=literal'), { KEY: 'v', OTHER: 'w', export: 'literal' });
+  });
+
+  it('handles CRLF line endings, including inside multiline values', () => {
+    assert.deepStrictEqual(parser.parse('KEY="l1\r\nl2\r\nl3"\r\nB=2\r\n'), { KEY: 'l1\nl2\nl3', B: '2' });
+  });
+
+  it('does not end a multiline value at an escaped quote', () => {
+    assert.deepStrictEqual(parser.parse('KEY="say \\"\nhi\\" there"\nB=2'), { KEY: 'say "\nhi" there', B: '2' });
+  });
+
+  it('closes a multiline value at a quote followed by a comment', () => {
+    assert.deepStrictEqual(parser.parse('KEY="a\nb" # done\nC=3'), { KEY: 'a\nb', C: '3' });
+  });
+
+  it('parses a single line ending in an escaped quote exactly like 1.0.0', () => {
+    assert.deepStrictEqual(parser.parse('KEY="abc\\"\nB=2'), { KEY: 'abc\\', B: '2' });
+  });
+
+  it('unescapes without corrupting NUL characters', () => {
+    assert.deepStrictEqual(parser.parse('K="a\u0000b\\\\n"'), { K: 'a\u0000b\\n' });
+  });
+
+  it('round-trips values that start with a quote character', () => {
+    const original = { A: "'x'", B: "'", C: '"', D: "'a' b" };
+    assert.deepStrictEqual(parser.parse(parser.stringify(original)), original);
+  });
+
+  it('skips keys that would inject extra lines or variables', () => {
+    const out = parser.stringify({ 'A\nINJECTED': '1', 'B=C': '2', ' D': '3', OK: '4' });
+    assert.strictEqual(out, 'OK=4');
+  });
+
+  it('parses pathological quote input in linear time', () => {
+    const inputs = [
+      'K="' + '" x'.repeat(200000) + '"',
+      'A="x\\"\n'.repeat(50000),
+      'K="' + ' '.repeat(500000) + 'x"'
+    ];
+    for (const input of inputs) {
+      const start = process.hrtime.bigint();
+      try {
+        parser.parse(input);
+      } catch {
+        // unclosed quotes may throw; only the time matters here
+      }
+      const ms = Number(process.hrtime.bigint() - start) / 1e6;
+      assert.ok(ms < 1000, `took ${ms}ms`);
+    }
   });
 });

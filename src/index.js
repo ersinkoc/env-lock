@@ -10,8 +10,17 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { decrypt } = require('./crypto');
-const { parse } = require('./parser');
+const {
+  encrypt,
+  decrypt,
+  generateKey,
+  ALGORITHM,
+  KEY_LENGTH,
+  IV_LENGTH,
+  AUTH_TAG_LENGTH,
+  MAX_INPUT_SIZE
+} = require('./crypto');
+const { parse, stringify } = require('./parser');
 
 // Dangerous environment variable keys that should never be set from .env files
 // BUG-002 fix: Removed NODE_DEBUG, NODE_PATH (legitimate Node.js vars)
@@ -266,15 +275,21 @@ function loadAsync(options) {
   return configAsync(options);
 }
 
+// Plain identifiers only, so Node's CommonJS lexer exposes every name as an
+// ESM named export (`import { parse } from '@oxog/env-lock'`).
 module.exports = {
   config,
   configAsync,
   load,
   loadAsync,
-  // Export internal modules for advanced usage
-  encrypt: require('./crypto').encrypt,
-  decrypt: require('./crypto').decrypt,
-  generateKey: require('./crypto').generateKey,
-  parse: require('./parser').parse,
-  stringify: require('./parser').stringify
+  encrypt,
+  decrypt,
+  generateKey,
+  parse,
+  stringify,
+  ALGORITHM,
+  KEY_LENGTH,
+  IV_LENGTH,
+  AUTH_TAG_LENGTH,
+  MAX_INPUT_SIZE
 };

@@ -6,6 +6,12 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('../src/crypto.js');
+const { createHash } = require('node:crypto');
+
+// Wraps an IV:TAG:DATA string in the v1 envelope written by 1.1.0 dev builds.
+function toV1(payload, timestamp = Date.now()) {
+  return `v1|${timestamp}|${createHash('sha256').update(payload).digest('hex')}|${payload}`;
+}
 
 describe('crypto.js - Key Generation', () => {
   it('should generate a 64-character hex key', () => {
@@ -39,23 +45,16 @@ describe('crypto.js - Encryption', () => {
     assert.notStrictEqual(encrypted, plaintext);
   });
 
-  it('should return encrypted data in correct v1 format', () => {
-    const plaintext = 'Test data';
-    const encrypted = crypto.encrypt(plaintext, validKey);
+  it('should return encrypted data in the IV:TAG:DATA format readable by 1.0.0', () => {
+    const encrypted = crypto.encrypt('Test data', validKey);
 
-    // Verify v1 format: v1|timestamp|checksum|IV:TAG:DATA
-    assert.ok(encrypted.startsWith('v1|'));
-
-    const metaParts = encrypted.split('|');
-    assert.strictEqual(metaParts.length, 4);
-    assert.strictEqual(metaParts[0], 'v1');
-    assert.match(metaParts[1], /^\d+$/); // timestamp
-    assert.match(metaParts[2], /^[0-9a-f]{64}$/); // SHA-256 checksum
-
-    // Verify payload format
-    const payload = metaParts[3];
-    const parts = payload.split(':');
+    // Not wrapped in the unauthenticated v1|timestamp|checksum| envelope
+    assert.ok(!encrypted.startsWith('v1|'));
+    const parts = encrypted.split(':');
     assert.strictEqual(parts.length, 3); // IV:TAG:DATA
+    assert.match(parts[0], /^[0-9a-f]{24}$/); // 12-byte IV
+    assert.match(parts[1], /^[0-9a-f]{32}$/); // 16-byte tag
+    assert.match(parts[2], /^[0-9a-f]+$/);
   });
 
   it('should generate different IVs for same plaintext', () => {
@@ -129,6 +128,7 @@ describe('crypto.js - Encryption', () => {
 
   it('should throw error for non-string text', () => {
     assert.throws(
+      // @ts-expect-error -- runtime validation of a non-string argument
       () => crypto.encrypt(123, validKey),
       /Text to encrypt must be a string/
     );
@@ -323,11 +323,8 @@ describe('crypto.js - Backward Compatibility', () => {
     assert.strictEqual(decrypted, plaintext);
   });
 
-  it('should decrypt v1 format (with metadata)', () => {
-    // New v1 format with metadata
-    const encrypted = crypto.encrypt(plaintext, validKey);
-
-    // Verify it has v1 prefix
+  it('should decrypt v1 format (with metadata) written by 1.1.0 development builds', () => {
+    const encrypted = toV1(crypto.encrypt(plaintext, validKey));
     assert.ok(encrypted.startsWith('v1|'));
 
     // Should be able to decrypt v1 format
@@ -355,7 +352,7 @@ describe('crypto.js - Backward Compatibility', () => {
   });
 
   it('should reject corrupted v1 format (invalid checksum)', () => {
-    const encrypted = crypto.encrypt(plaintext, validKey);
+    const encrypted = toV1(crypto.encrypt(plaintext, validKey));
 
     // Tamper with checksum (second field in v1|timestamp|checksum|payload)
     const parts = encrypted.split('|');
@@ -444,55 +441,99 @@ describe('crypto.js - Constants', () => {
   });
 });
 
-describe('crypto.js - Rate Limiting Memory Leak Fix (BUG-001)', () => {
-  it('should clean up old failed attempt entries to prevent memory leak', () => {
-    // Access the internal failedAttempts map via private testing
-    // We'll test this indirectly by verifying rate limiting behavior
+describe('crypto.js - No key-locking "rate limiter"', () => {
+  it('does not lock the correct key out after failed decryptions', () => {
+    // Regression: the 1.1.0 limiter was keyed by the guessed key, so it never
+    // slowed brute force (a new key per guess) but locked the real key out
+    // for a minute after 10 corrupted inputs.
     const validKey = crypto.generateKey();
-    const plaintext = 'test data';
-    const encrypted = crypto.encrypt(plaintext, validKey);
-
-    // Create many failed attempts with different keys
-    const wrongKeys = [];
-    for (let i = 0; i < 20; i++) {
-      wrongKeys.push(crypto.generateKey());
+    const encrypted = crypto.encrypt('test data', validKey);
+    const corrupted = encrypted.slice(0, -2) + (encrypted.endsWith('00') ? '11' : '00');
+    for (let i = 0; i < 25; i++) {
+      assert.throws(() => crypto.decrypt(corrupted, validKey), /Decryption failed: Invalid or corrupted data/);
     }
-
-    // Try decrypting with wrong keys (these will fail)
-    for (const wrongKey of wrongKeys) {
-      try {
-        crypto.decrypt(encrypted, wrongKey);
-      } catch (e) {
-        // Expected to fail
-      }
-    }
-
-    // The cleanup should happen periodically
-    // We can't easily test the Map size without exposing internals,
-    // but we can verify that old entries don't cause rate limiting
-    // after the window expires
-
-    // This test verifies that the cleanup mechanism doesn't break functionality
-    assert.ok(true);
+    assert.strictEqual(crypto.decrypt(encrypted, validKey), 'test data');
   });
 
-  it('should allow decryption after rate limit window expires despite many failed keys', () => {
-    const validKey = crypto.generateKey();
-    const plaintext = 'test data';
-    const encrypted = crypto.encrypt(plaintext, validKey);
+  it('keeps clearRateLimit and the constants as deprecated no-ops', () => {
+    assert.strictEqual(typeof crypto.clearRateLimit, 'function');
+    assert.strictEqual(crypto.clearRateLimit(crypto.generateKey()), undefined);
+    assert.strictEqual(crypto.RATE_LIMIT_WINDOW, 60000);
+    assert.strictEqual(crypto.MAX_FAILED_ATTEMPTS, 10);
+  });
+});
 
-    // Try many different wrong keys (simulates memory leak scenario)
-    for (let i = 0; i < 15; i++) {
-      const wrongKey = crypto.generateKey();
-      try {
-        crypto.decrypt(encrypted, wrongKey);
-      } catch (e) {
-        // Expected to fail
-      }
+describe('crypto.js - Cryptographic properties', () => {
+  const key = crypto.generateKey();
+  const nodeCrypto = require('node:crypto');
+
+  it('is real AES-256-GCM: the output decrypts with node:crypto directly', () => {
+    const [ivHex, tagHex, dataHex] = crypto.encrypt('A=1', key).split(':');
+    const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', Buffer.from(key, 'hex'), Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    const out = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]).toString('utf8');
+    assert.strictEqual(out, 'A=1');
+  });
+
+  it('does not leak plaintext structure (ciphertext is not plaintext XOR a fixed stream)', () => {
+    const a = crypto.encrypt('A'.repeat(32), key).split(':');
+    const b = crypto.encrypt('A'.repeat(32), key).split(':');
+    assert.notStrictEqual(a[0], b[0], 'IV must be random per encryption');
+    assert.notStrictEqual(a[2], b[2], 'same plaintext must not produce the same ciphertext');
+    assert.ok(!/(.{8})\1\1/.test(a[2]), 'repeated plaintext blocks must not repeat in ciphertext');
+  });
+
+  it('uses a fresh IV for every one of 2000 encryptions', () => {
+    const ivs = new Set();
+    for (let i = 0; i < 2000; i++) ivs.add(crypto.encrypt('x', key).split(':')[0]);
+    assert.strictEqual(ivs.size, 2000);
+  });
+
+  it('rejects every single-character modification of the IV, tag and ciphertext', () => {
+    const encrypted = crypto.encrypt('SECRET=value', key);
+    for (let i = 0; i < encrypted.length; i++) {
+      if (encrypted[i] === ':') continue;
+      const replacement = encrypted[i] === '0' ? '1' : '0';
+      const tampered = encrypted.slice(0, i) + replacement + encrypted.slice(i + 1);
+      assert.throws(() => crypto.decrypt(tampered, key), /Decryption failed: Invalid or corrupted data/, `position ${i}`);
     }
+  });
 
-    // Correct key should still work (not rate limited)
-    const decrypted = crypto.decrypt(encrypted, validKey);
-    assert.strictEqual(decrypted, plaintext);
+  it('rejects truncated tags, truncated ciphertext, appended data and non-hex garbage', () => {
+    const [iv, tag, data] = crypto.encrypt('SECRET=value', key).split(':');
+    const variants = [
+      `${iv}:${tag.slice(0, 24)}:${data}`, // 12-byte tag (GCM tag truncation)
+      `${iv}:${tag.slice(0, 8)}:${data}`, // 4-byte tag
+      `${iv}:${tag}:${data.slice(0, -2)}`,
+      `${iv}:${tag}:${data}00`,
+      `${iv}:${tag}:${data}zz`, // was silently ignored by Buffer.from(hex)
+      `${iv}zz:${tag}:${data}`,
+      `${iv}:${tag}:${data}0`, // odd-length hex
+      `${iv}:${tag}:`,
+      `${iv}:${tag}`
+    ];
+    for (const v of variants) {
+      assert.throws(() => crypto.decrypt(v, key), /Decryption failed: Invalid or corrupted data/, v);
+    }
+  });
+
+  it('rejects a v1 envelope whose payload was swapped even with a recomputed checksum', () => {
+    const other = crypto.encrypt('SECRET=other', crypto.generateKey());
+    assert.throws(() => crypto.decrypt(toV1(other), key), /Decryption failed/);
+  });
+
+  it('accepts surrounding whitespace in the key (key files, secret stores)', () => {
+    const encrypted = crypto.encrypt('A=1', `  ${key}\n`);
+    assert.strictEqual(crypto.decrypt(encrypted, `${key.toUpperCase()}\r\n`), 'A=1');
+  });
+
+  it('rejects keys with trailing non-hex characters instead of silently truncating them', () => {
+    // Regression: Buffer.from(hex) stops at the first non-hex character, so
+    // `${key}-garbage` used to be accepted as the same key.
+    const encrypted = crypto.encrypt('A=1', key);
+    assert.throws(() => crypto.decrypt(encrypted, `${key}-not-hex-garbage`), /Key must be 32 bytes/);
+    assert.throws(() => crypto.encrypt('A=1', `${key}zz`), /Key must be 32 bytes/);
+    assert.throws(() => crypto.encrypt('A=1', `${key.slice(0, 63)}g`), /non-hex/);
+    assert.throws(() => crypto.encrypt('A=1', `${key}a`), /Key must be 32 bytes/); // odd length
   });
 });
