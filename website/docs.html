@@ -106,22 +106,31 @@
                     <div class="code-block rounded-lg p-4 mb-4">
                         <code>npx env-lock generate-key</code>
                     </div>
-                    <p class="text-muted-foreground mb-4">Save this key securely. You'll need it to decrypt your environment variables.</p>
+                    <p class="text-muted-foreground mb-4">This prints <code class="bg-secondary px-2 py-1 rounded">OXOG_ENV_KEY=&lt;64 hex characters&gt;</code>. Save the key securely (password manager, CI secret). Without it the .env.lock file cannot be decrypted.</p>
 
                     <h3 class="text-xl font-semibold mb-3 mt-6">2. Encrypt Your .env File</h3>
                     <div class="code-block rounded-lg p-4 mb-4">
-                        <code>npx env-lock encrypt --key YOUR_GENERATED_KEY</code>
+                        <code>OXOG_ENV_KEY=YOUR_GENERATED_KEY npx env-lock encrypt</code>
                     </div>
-                    <p class="text-muted-foreground mb-4">This creates a .env.lock file that you can safely commit to git.</p>
+                    <p class="text-muted-foreground mb-4">This reads <code class="bg-secondary px-2 py-1 rounded">.env</code> and writes <code class="bg-secondary px-2 py-1 rounded">.env.lock</code>, which you can commit to git. Keep <code class="bg-secondary px-2 py-1 rounded">.env</code> itself out of git. If you run <code class="bg-secondary px-2 py-1 rounded">encrypt</code> without any key, a new key is generated and printed once.</p>
 
                     <h3 class="text-xl font-semibold mb-3 mt-6">3. Use in Your Application</h3>
                     <div class="code-block rounded-lg p-4 mb-4">
-<pre><code>// Load at the top of your app (before other imports)
+<pre><code>// Load at the top of your app (before other requires)
 require('@oxog/env-lock').config();
 
 // Now use process.env as normal
 const dbUrl = process.env.DATABASE_URL;
 const apiKey = process.env.API_KEY;</code></pre>
+                    </div>
+                    <p class="text-muted-foreground mb-4">ES modules and TypeScript use named imports (1.2.0 and later):</p>
+                    <div class="code-block rounded-lg p-4 mb-4">
+<pre><code>import { config } from '@oxog/env-lock';
+
+config();
+// Static imports are evaluated before this line runs. Import modules that
+// read process.env at load time afterwards, with a dynamic import():
+const { startServer } = await import('./server.js');</code></pre>
                     </div>
 
                     <h3 class="text-xl font-semibold mb-3 mt-6">4. Set the Decryption Key</h3>
@@ -142,59 +151,69 @@ const apiKey = process.env.API_KEY;</code></pre>
                             <div class="code-block rounded-lg p-4 mb-3">
                                 <code>npx env-lock generate-key</code>
                             </div>
-                            <p class="text-sm text-muted-foreground">Alias: <code class="bg-secondary px-2 py-1 rounded">genkey</code></p>
+                            <p class="text-sm text-muted-foreground">Prints <code class="bg-secondary px-2 py-1 rounded">OXOG_ENV_KEY=&lt;64 hex characters&gt;</code>. Alias: <code class="bg-secondary px-2 py-1 rounded">genkey</code></p>
                         </div>
 
                         <div class="border border-border rounded-lg p-6">
                             <h3 class="text-xl font-semibold mb-3">encrypt</h3>
                             <p class="text-muted-foreground mb-3">Encrypt a .env file to .env.lock</p>
                             <div class="code-block rounded-lg p-4 mb-3">
-<pre><code>npx env-lock encrypt --key YOUR_KEY
+<pre><code>npx env-lock encrypt [--key &lt;key&gt; | --key-file &lt;file&gt;] [--input &lt;file&gt;] [--output &lt;file&gt;] [--force]
 
 # Options:
---key, -k      Encryption key (generates new if not provided)
+--key, -k      Encryption key (hex). Default: OXOG_ENV_KEY, else a new key is generated
+--key-file     Read the key from a file (whitespace is trimmed)
 --input, -i    Input file path (default: .env)
---output, -o   Output file path (default: .env.lock)</code></pre>
+--output, -o   Output file path (default: .env.lock)
+--force, -f    Overwrite an output file that the key cannot decrypt</code></pre>
                             </div>
+                            <p class="text-sm text-muted-foreground mb-3"><code class="bg-secondary px-2 py-1 rounded">encrypt</code> refuses to replace an existing output file unless the key in use can decrypt it, so a typo'd or freshly generated key cannot silently destroy the only copy of your secrets. Use <code class="bg-secondary px-2 py-1 rounded">--force</code> when you really mean to replace it (for example, key rotation). The file is written atomically (temp file, fsync, rename).</p>
                             <p class="text-sm text-muted-foreground mb-2"><strong>Examples:</strong></p>
                             <div class="code-block rounded-lg p-4 text-sm">
-<pre><code># Encrypt .env to .env.lock
-npx env-lock encrypt --key abc123...
+<pre><code># Encrypt .env to .env.lock (re-run after editing .env)
+OXOG_ENV_KEY=abc123... npx env-lock encrypt
 
-# Encrypt custom file
-npx env-lock encrypt -i .env.production -o .env.production.lock -k abc123...</code></pre>
+# Encrypt a custom file, reading the key from a file
+npx env-lock encrypt -i .env.production -o .env.production.lock --key-file ./production.key
+
+# Rotate: re-encrypt under a new key, replacing the old lock file
+npx env-lock decrypt --key-file ./old.key &gt; .env
+npx env-lock encrypt --key-file ./new.key --force</code></pre>
                             </div>
+                            <p class="text-sm text-muted-foreground mt-3"><code class="bg-secondary px-2 py-1 rounded">--key</code> works too, but the key is then visible in the process list and shell history; prefer <code class="bg-secondary px-2 py-1 rounded">OXOG_ENV_KEY</code> or <code class="bg-secondary px-2 py-1 rounded">--key-file</code>. Input and output paths must stay inside the current directory (<code class="bg-secondary px-2 py-1 rounded">..</code> is rejected).</p>
                         </div>
 
                         <div class="border border-border rounded-lg p-6">
                             <h3 class="text-xl font-semibold mb-3">decrypt</h3>
                             <p class="text-muted-foreground mb-3">Decrypt a .env.lock file</p>
                             <div class="code-block rounded-lg p-4 mb-3">
-<pre><code>npx env-lock decrypt --key YOUR_KEY
+<pre><code>npx env-lock decrypt [--key &lt;key&gt; | --key-file &lt;file&gt;] [--input &lt;file&gt;]
 
 # Options:
---key, -k      Decryption key (or use OXOG_ENV_KEY env var)
---input, -i    Input file path (default: .env.lock)
---output, -o   Output file path (outputs to stdout if not provided)</code></pre>
+--key, -k      Decryption key (hex). Default: OXOG_ENV_KEY env var
+--key-file     Read the key from a file (whitespace is trimmed)
+--input, -i    Input file path (default: .env.lock)</code></pre>
                             </div>
+                            <p class="text-sm text-muted-foreground mb-3">The plaintext is printed to stdout. Errors and warnings go to stderr and the exit status is 1, so redirecting output never writes an error message into your file.</p>
                             <p class="text-sm text-muted-foreground mb-2"><strong>Examples:</strong></p>
                             <div class="code-block rounded-lg p-4 text-sm">
 <pre><code># Decrypt to stdout
-npx env-lock decrypt --key abc123...
+OXOG_ENV_KEY=abc123... npx env-lock decrypt
 
-# Decrypt to file
-npx env-lock decrypt -k abc123... -o .env.decrypted
+# Decrypt to a file
+OXOG_ENV_KEY=abc123... npx env-lock decrypt &gt; .env.decrypted
 
-# Use environment variable for key
-OXOG_ENV_KEY=abc123... npx env-lock decrypt</code></pre>
+# Custom input, key from a file
+npx env-lock decrypt -i .env.production.lock --key-file ./production.key</code></pre>
                             </div>
                         </div>
 
                         <div class="border border-border rounded-lg p-6">
-                            <h3 class="text-xl font-semibold mb-3">help</h3>
-                            <p class="text-muted-foreground mb-3">Display help information</p>
+                            <h3 class="text-xl font-semibold mb-3">help / version</h3>
+                            <p class="text-muted-foreground mb-3">Display help information or the installed version. <code class="bg-secondary px-2 py-1 rounded">--help</code> also works after a command, and options accept <code class="bg-secondary px-2 py-1 rounded">--option=value</code>.</p>
                             <div class="code-block rounded-lg p-4">
-                                <code>npx env-lock help</code>
+<pre><code>npx env-lock help        # also --help, -h
+npx env-lock --version   # also version, -v</code></pre>
                             </div>
                         </div>
                     </div>
@@ -211,24 +230,39 @@ OXOG_ENV_KEY=abc123... npx env-lock decrypt</code></pre>
                             <div class="code-block rounded-lg p-4 mb-3">
 <pre><code>const envLock = require('@oxog/env-lock');
 
-// Load with defaults
+// Load with defaults (.env.lock in process.cwd(), key from OXOG_ENV_KEY)
 envLock.config();
 
 // Load with options
-envLock.config({
+const loaded = envLock.config({
   path: '.env.production.lock',
   encoding: 'utf8',
   override: true,
   silent: false
-});</code></pre>
+});
+console.log(Object.keys(loaded)); // names of the variables in the file</code></pre>
                             </div>
                             <p class="text-sm font-semibold mb-2">Options:</p>
                             <ul class="text-sm text-muted-foreground space-y-2 ml-4">
-                                <li><code class="bg-secondary px-2 py-1 rounded">path</code> - Path to .env.lock file (default: '.env.lock')</li>
+                                <li><code class="bg-secondary px-2 py-1 rounded">path</code> - Path to .env.lock file (default: '.env.lock' in process.cwd())</li>
                                 <li><code class="bg-secondary px-2 py-1 rounded">encoding</code> - File encoding (default: 'utf8')</li>
                                 <li><code class="bg-secondary px-2 py-1 rounded">override</code> - Override existing env vars (default: false)</li>
-                                <li><code class="bg-secondary px-2 py-1 rounded">silent</code> - Suppress console output (default: true)</li>
+                                <li><code class="bg-secondary px-2 py-1 rounded">silent</code> - Suppress warnings and errors (default: false)</li>
                             </ul>
+                            <p class="text-sm text-muted-foreground mt-3"><strong>Returns</strong> the parsed variables as an object. <code class="bg-secondary px-2 py-1 rounded">config()</code> never throws: if <code class="bg-secondary px-2 py-1 rounded">OXOG_ENV_KEY</code> is unset, the file is missing, or decryption fails, it logs a message (unless <code class="bg-secondary px-2 py-1 rounded">silent</code>) and returns <code class="bg-secondary px-2 py-1 rounded">{}</code>. Check required variables yourself if a missing value should stop startup. Keys that are not valid variable names, and the dangerous names <code class="bg-secondary px-2 py-1 rounded">NODE_OPTIONS</code>, <code class="bg-secondary px-2 py-1 rounded">NODE_REPL_HISTORY</code>, <code class="bg-secondary px-2 py-1 rounded">__proto__</code>, <code class="bg-secondary px-2 py-1 rounded">constructor</code> and <code class="bg-secondary px-2 py-1 rounded">prototype</code>, are not written to <code class="bg-secondary px-2 py-1 rounded">process.env</code>.</p>
+                        </div>
+
+                        <div class="border border-border rounded-lg p-6">
+                            <h3 class="text-xl font-semibold mb-3">configAsync([options]), load(), loadAsync()</h3>
+                            <p class="text-muted-foreground mb-3">Same options and behaviour as <code class="bg-secondary px-2 py-1 rounded">config()</code>. <code class="bg-secondary px-2 py-1 rounded">configAsync()</code> reads the file without blocking the event loop; <code class="bg-secondary px-2 py-1 rounded">load()</code> and <code class="bg-secondary px-2 py-1 rounded">loadAsync()</code> are aliases of <code class="bg-secondary px-2 py-1 rounded">config()</code> and <code class="bg-secondary px-2 py-1 rounded">configAsync()</code>.</p>
+                            <div class="code-block rounded-lg p-4">
+<pre><code>import { configAsync } from '@oxog/env-lock';
+
+const loaded = await configAsync({ path: '.env.lock' });
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is missing from .env.lock');
+}</code></pre>
+                            </div>
                         </div>
 
                         <div class="border border-border rounded-lg p-6">
@@ -250,7 +284,7 @@ console.log(key); // 64-character hex string</code></pre>
 
 const key = generateKey();
 const encrypted = encrypt('SECRET_VALUE=my_secret', key);
-console.log(encrypted); // IV:TAG:DATA format</code></pre>
+console.log(encrypted); // "&lt;iv&gt;:&lt;auth tag&gt;:&lt;ciphertext&gt;" in hex (24:32:n hex chars)</code></pre>
                             </div>
                         </div>
 
@@ -263,6 +297,7 @@ console.log(encrypted); // IV:TAG:DATA format</code></pre>
 const decrypted = decrypt(encrypted, key);
 console.log(decrypted); // Original plaintext</code></pre>
                             </div>
+                            <p class="text-sm text-muted-foreground mt-3">Throws <code class="bg-secondary px-2 py-1 rounded">Decryption failed: Invalid or corrupted data</code> for a wrong key or modified data. <code class="bg-secondary px-2 py-1 rounded">encrypt()</code> and <code class="bg-secondary px-2 py-1 rounded">decrypt()</code> throw if the key is not exactly 64 hex characters (surrounding whitespace is ignored) or the input exceeds <code class="bg-secondary px-2 py-1 rounded">MAX_INPUT_SIZE</code> (10 MB).</p>
                         </div>
 
                         <div class="border border-border rounded-lg p-6">
@@ -271,9 +306,19 @@ console.log(decrypted); // Original plaintext</code></pre>
                             <div class="code-block rounded-lg p-4">
 <pre><code>const { parse } = require('@oxog/env-lock');
 
-const content = 'DATABASE_URL=postgresql://...\nAPI_KEY=sk_test_123';
+const content = [
+  'export DATABASE_URL=postgresql://localhost/app',
+  'API_KEY="sk_test_123" # inline comment',
+  "GREETING='hello world'",
+  'NEXT=value'
+].join('\n');
 const parsed = parse(content);
-// { DATABASE_URL: 'postgresql://...', API_KEY: 'sk_test_123' }</code></pre>
+// {
+//   DATABASE_URL: 'postgresql://localhost/app',
+//   API_KEY: 'sk_test_123',
+//   GREETING: 'hello world',
+//   NEXT: 'value'
+// }</code></pre>
                             </div>
                         </div>
 
@@ -283,9 +328,28 @@ const parsed = parse(content);
                             <div class="code-block rounded-lg p-4">
 <pre><code>const { stringify } = require('@oxog/env-lock');
 
-const obj = { DATABASE_URL: 'postgresql://...', API_KEY: 'sk_test_123' };
+const obj = { DATABASE_URL: 'postgresql://localhost/app', GREETING: 'hello world' };
 const content = stringify(obj);
-// DATABASE_URL=postgresql://...\nAPI_KEY=sk_test_123</code></pre>
+// DATABASE_URL=postgresql://localhost/app
+// GREETING="hello world"</code></pre>
+                            </div>
+                            <p class="text-sm text-muted-foreground mt-3">Values with spaces, quotes, <code class="bg-secondary px-2 py-1 rounded">#</code>, backslashes or newlines are double-quoted and escaped so they round-trip through <code class="bg-secondary px-2 py-1 rounded">parse()</code>. Keys containing <code class="bg-secondary px-2 py-1 rounded">=</code>, <code class="bg-secondary px-2 py-1 rounded">#</code> or a newline are skipped.</p>
+                        </div>
+
+                        <div class="border border-border rounded-lg p-6">
+                            <h3 class="text-xl font-semibold mb-3">Constants and TypeScript</h3>
+                            <p class="text-muted-foreground mb-3">The package ships its own type declarations. The crypto parameters are exported as constants.</p>
+                            <div class="code-block rounded-lg p-4">
+<pre><code>import {
+  ALGORITHM,       // 'aes-256-gcm'
+  KEY_LENGTH,      // 32 (bytes)
+  IV_LENGTH,       // 12 (bytes)
+  AUTH_TAG_LENGTH, // 16 (bytes)
+  MAX_INPUT_SIZE,  // 10485760 (10 MB)
+  type ConfigOptions
+} from '@oxog/env-lock';
+
+const options: ConfigOptions = { path: '.env.lock', silent: true };</code></pre>
                             </div>
                         </div>
                     </div>
@@ -302,7 +366,18 @@ const content = stringify(obj);
                             <li>• Key length: 256 bits (32 bytes)</li>
                             <li>• IV length: 96 bits (12 bytes)</li>
                             <li>• Authentication tag: 128 bits (16 bytes)</li>
-                            <li>• Random IV per encryption operation</li>
+                            <li>• Random IV per encryption operation (<code>crypto.randomBytes</code>)</li>
+                            <li>• Key: 64 hex characters, used directly as the AES key. There is no password and no key derivation function, so the key must come from <code>generate-key</code> (or another source of 32 random bytes)</li>
+                            <li>• File format: <code>IV:AUTH_TAG:CIPHERTEXT</code>, all hex, one line. Files in the unpublished 1.1.0 <code>v1|...</code> format still decrypt</li>
+                        </ul>
+                    </div>
+
+                    <div class="border border-border rounded-lg p-6 mb-6">
+                        <h3 class="text-xl font-semibold mb-3">What it does not protect against</h3>
+                        <ul class="space-y-2 text-sm text-muted-foreground">
+                            <li>• Anyone who has <code>OXOG_ENV_KEY</code> can decrypt every version of the file in your git history. Rotate the key and the secrets themselves if it leaks.</li>
+                            <li>• Decrypted values live in <code>process.env</code> of the running process. Buffers are zeroed after use on a best-effort basis; JavaScript strings cannot be wiped.</li>
+                            <li>• There is no rate limiting and no replay protection: an attacker can swap in an older .env.lock encrypted under the same key.</li>
                         </ul>
                     </div>
 
@@ -318,7 +393,7 @@ const content = stringify(obj);
                         </div>
                         <div class="border-l-4 border-primary pl-4">
                             <p class="font-semibold mb-1">Rotate keys periodically</p>
-                            <p class="text-sm text-muted-foreground">Generate new keys and re-encrypt your files regularly.</p>
+                            <p class="text-sm text-muted-foreground">Decrypt with the old key, then <code>env-lock encrypt --force</code> with a new key (see the encrypt examples above).</p>
                         </div>
                         <div class="border-l-4 border-primary pl-4">
                             <p class="font-semibold mb-1">Use environment-specific .env.lock files</p>

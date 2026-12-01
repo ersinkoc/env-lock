@@ -175,9 +175,10 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install dependencies
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Copy application code and encrypted .env.lock
+# (list .env in .dockerignore so the plaintext file never ends up in the image)
 COPY . .
 
 # The OXOG_ENV_KEY will be passed at runtime
@@ -223,8 +224,8 @@ volumes:
                 </div>
 
                 <div x-show="activeTab === 'usage'" class="code-block p-6">
-<pre><code># Create .env file with the key (DON'T commit this!)
-echo "OXOG_ENV_KEY=your_key_here" &gt; .env
+<pre><code># Provide the key in your shell (or from your secret store) - never commit it
+export OXOG_ENV_KEY=your_key_here
 
 # Build and start services
 docker-compose up -d
@@ -469,13 +470,13 @@ STRIPE_KEY=sk_live_xyz</code></pre>
                         <h3 class="font-semibold text-green-900">After (env-lock)</h3>
                     </div>
                     <div class="code-block p-6">
-<pre><code>// New way - same API!
+<pre><code>// New way - dotenv-style config()
 require('@oxog/env-lock').config();
 
-// .env.lock file (SAFE in git!)
-abc123...def456 (encrypted data)
+// .env.lock file (safe to commit; one line of hex)
+&lt;iv&gt;:&lt;auth tag&gt;:&lt;ciphertext&gt;
 
-// Key stored securely
+// Key kept outside git (CI secret, password manager)
 OXOG_ENV_KEY=your_key</code></pre>
                     </div>
                 </div>
@@ -485,9 +486,9 @@ OXOG_ENV_KEY=your_key</code></pre>
                 <ol class="space-y-2 text-muted-foreground">
                     <li>1. Install env-lock: <code class="bg-secondary px-2 py-1 rounded">npm install @oxog/env-lock</code></li>
                     <li>2. Generate key: <code class="bg-secondary px-2 py-1 rounded">npx env-lock generate-key</code></li>
-                    <li>3. Encrypt .env: <code class="bg-secondary px-2 py-1 rounded">npx env-lock encrypt --key YOUR_KEY</code></li>
+                    <li>3. Encrypt .env: <code class="bg-secondary px-2 py-1 rounded">OXOG_ENV_KEY=YOUR_KEY npx env-lock encrypt</code></li>
                     <li>4. Replace <code class="bg-secondary px-2 py-1 rounded">require('dotenv')</code> with <code class="bg-secondary px-2 py-1 rounded">require('@oxog/env-lock')</code></li>
-                    <li>5. Add .env.lock to git, remove .env from git</li>
+                    <li>5. Add .env.lock to git, remove .env from git (and add it to .gitignore)</li>
                     <li>6. Set OXOG_ENV_KEY in your deployment environment</li>
                 </ol>
             </div>
@@ -540,7 +541,7 @@ OXOG_ENV_KEY=your_key</code></pre>
                         </svg>
                         <div>
                             <h3 class="font-semibold mb-2">DO rotate keys periodically</h3>
-                            <p class="text-sm text-muted-foreground">Generate new keys and re-encrypt regularly</p>
+                            <p class="text-sm text-muted-foreground">Generate a new key and re-encrypt with <code>env-lock encrypt --force</code></p>
                         </div>
                     </div>
                 </div>

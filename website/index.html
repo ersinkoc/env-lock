@@ -67,7 +67,7 @@
         <div class="container mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex h-16 items-center justify-between">
                 <div class="flex items-center">
-                    <a href="/" class="text-2xl font-bold">
+                    <a href="index.html" class="text-2xl font-bold">
                         <span class="text-primary">env-lock</span>
                     </a>
                 </div>
@@ -103,7 +103,7 @@
                     Secure Your Environment Variables
                 </h1>
                 <p class="text-xl md:text-2xl mb-8 text-white/90">
-                    Military-grade AES-256-GCM encryption for .env files. Zero dependencies. Production ready.
+                    AES-256-GCM authenticated encryption for .env files. Zero runtime dependencies. Commit the encrypted .env.lock, keep the key out of git.
                 </p>
                 <div class="flex flex-col sm:flex-row gap-4 justify-center items-center">
                     <a href="#quick-start" class="inline-flex items-center justify-center px-8 py-3 border border-transparent text-base font-medium rounded-lg text-primary bg-white hover:bg-gray-50 transition-colors">
@@ -128,15 +128,15 @@
                         <code class="text-white">npm install @oxog/env-lock</code>
                     </div>
                     <div class="code-block rounded-lg p-6">
-                        <p class="text-muted-foreground mb-2"># Generate encryption key</p>
+                        <p class="text-muted-foreground mb-2"># Generate a key (prints OXOG_ENV_KEY=...; store it in a password manager or CI secret)</p>
                         <code class="text-white">npx env-lock generate-key</code>
                     </div>
                     <div class="code-block rounded-lg p-6">
-                        <p class="text-muted-foreground mb-2"># Encrypt your .env file</p>
-                        <code class="text-white">npx env-lock encrypt --key YOUR_KEY</code>
+                        <p class="text-muted-foreground mb-2"># Encrypt .env to .env.lock (key from the environment, not the command line)</p>
+                        <code class="text-white">OXOG_ENV_KEY=YOUR_KEY npx env-lock encrypt</code>
                     </div>
                     <div class="code-block rounded-lg p-6">
-                        <p class="text-muted-foreground mb-2"># Use in your app</p>
+                        <p class="text-muted-foreground mb-2"># Use in your app (reads .env.lock, decrypts with OXOG_ENV_KEY)</p>
                         <code class="text-white">require('@oxog/env-lock').config();</code>
                     </div>
                 </div>
@@ -158,8 +158,8 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                         </svg>
                     </div>
-                    <h3 class="text-xl font-semibold mb-2">Military-Grade Security</h3>
-                    <p class="text-muted-foreground">AES-256-GCM authenticated encryption with 256-bit keys</p>
+                    <h3 class="text-xl font-semibold mb-2">Authenticated Encryption</h3>
+                    <p class="text-muted-foreground">AES-256-GCM with a random 256-bit key and a fresh 96-bit IV per file. Tampering is detected by the GCM tag.</p>
                 </div>
 
                 <div class="border border-border rounded-lg p-6 hover:shadow-lg transition-shadow">
@@ -169,7 +169,7 @@
                         </svg>
                     </div>
                     <h3 class="text-xl font-semibold mb-2">Zero Dependencies</h3>
-                    <p class="text-muted-foreground">Only native Node.js modules. Minimal attack surface.</p>
+                    <p class="text-muted-foreground">Uses only Node.js built-in modules (<code>node:crypto</code>, <code>node:fs</code>).</p>
                 </div>
 
                 <div class="border border-border rounded-lg p-6 hover:shadow-lg transition-shadow">
@@ -178,8 +178,8 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
                         </svg>
                     </div>
-                    <h3 class="text-xl font-semibold mb-2">Drop-in Replacement</h3>
-                    <p class="text-muted-foreground">Same API as dotenv. Just call config() and go.</p>
+                    <h3 class="text-xl font-semibold mb-2">dotenv-style API</h3>
+                    <p class="text-muted-foreground">Call <code>config()</code> (or <code>configAsync()</code>) at startup. CommonJS, ESM named imports and TypeScript types.</p>
                 </div>
 
                 <div class="border border-border rounded-lg p-6 hover:shadow-lg transition-shadow">
@@ -198,8 +198,8 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>
                         </svg>
                     </div>
-                    <h3 class="text-xl font-semibold mb-2">Production Tested</h3>
-                    <p class="text-muted-foreground">171 tests, 99.57% coverage, 100% success rate</p>
+                    <h3 class="text-xl font-semibold mb-2">Tested in CI</h3>
+                    <p class="text-muted-foreground">Test suite runs on Node.js 18, 20, 22 and 24 with enforced coverage thresholds.</p>
                 </div>
 
                 <div class="border border-border rounded-lg p-6 hover:shadow-lg transition-shadow">
@@ -209,7 +209,7 @@
                         </svg>
                     </div>
                     <h3 class="text-xl font-semibold mb-2">CI/CD Ready</h3>
-                    <p class="text-muted-foreground">Works seamlessly with GitHub Actions, Docker, K8s</p>
+                    <p class="text-muted-foreground">Only one secret to inject: set <code>OXOG_ENV_KEY</code> in GitHub Actions, Docker or Kubernetes.</p>
                 </div>
             </div>
         </div>
@@ -225,7 +225,7 @@
                         <div class="flex-shrink-0 w-12 h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold">1</div>
                         <div>
                             <h3 class="text-xl font-semibold mb-2">Generate a secure encryption key</h3>
-                            <p class="text-muted-foreground">Create a cryptographically secure 256-bit key using our CLI tool</p>
+                            <p class="text-muted-foreground">Create a random 256-bit key (64 hex characters) with <code>env-lock generate-key</code></p>
                         </div>
                     </div>
                     <div class="flex gap-6">
@@ -246,7 +246,7 @@
                         <div class="flex-shrink-0 w-12 h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold">4</div>
                         <div>
                             <h3 class="text-xl font-semibold mb-2">Deploy with confidence</h3>
-                            <p class="text-muted-foreground">Pass the encryption key via environment variable. Your app decrypts automatically.</p>
+                            <p class="text-muted-foreground">Set <code>OXOG_ENV_KEY</code> in the deployment environment. <code>config()</code> decrypts .env.lock at startup.</p>
                         </div>
                     </div>
                 </div>
@@ -259,7 +259,7 @@
         <div class="container mx-auto px-4 sm:px-6 lg:px-8">
             <div class="max-w-3xl mx-auto text-center">
                 <h2 class="text-3xl md:text-4xl font-bold mb-6">Ready to secure your secrets?</h2>
-                <p class="text-xl text-muted-foreground mb-8">Get started in less than 5 minutes</p>
+                <p class="text-xl text-muted-foreground mb-8">Install, generate a key, encrypt, call <code>config()</code>.</p>
                 <div class="flex flex-col sm:flex-row gap-4 justify-center">
                     <a href="docs.html" class="inline-flex items-center justify-center px-8 py-3 border border-transparent text-base font-medium rounded-lg text-primary-foreground bg-primary hover:bg-primary/90 transition-colors">
                         Read the Docs
