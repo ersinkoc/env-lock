@@ -130,7 +130,7 @@ const content = 'KEY=' + 'x'.repeat(1024 * 1024);
 fs.writeFileSync('large.env', content);
 
 // Time encryption/decryption
-const { encrypt, decrypt, generateKey } = require('./dist/crypto.cjs');
+const { encrypt, decrypt, generateKey } = require('./dist/src/crypto.cjs');
 const key = generateKey();
 
 console.time('encrypt');
@@ -159,7 +159,7 @@ console.timeEnd('decrypt');
 
 #### BUG-002: Multiline Trailing Whitespace (Fixed)
 ```javascript
-const { parse } = require('./dist/parser.cjs');
+const { parse } = require('./dist/src/parser.cjs');
 const result = parse('KEY="line1\nline2"   \nOTHER=value');
 console.assert(result.KEY === 'line1\nline2', 'Multiline bug present');
 console.assert(result.OTHER === 'value', 'Other key lost');
@@ -167,7 +167,7 @@ console.assert(result.OTHER === 'value', 'Other key lost');
 
 #### BUG-003: Unclosed Quote Warning (Fixed)
 ```javascript
-const { parse } = require('./dist/parser.cjs');
+const { parse } = require('./dist/src/parser.cjs');
 const warnings = [];
 console.warn = (msg) => warnings.push(msg);
 parse('KEY="unclosed');
@@ -206,7 +206,7 @@ rm .env
 
 # 5. Load at runtime
 OXOG_ENV_KEY=$KEY node -e "
-  require('./dist/index.cjs').config();
+  require('./dist/src/index.cjs').config();
   console.log('TEST:', process.env.TEST);
 "
 # Expected: TEST: value

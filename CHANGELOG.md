@@ -10,14 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The package is now built from TypeScript with tsup and is `"type": "module"`.
   It ships `dist/` instead of the plain `src/*.js` files: ESM (`.js`, `.d.ts`)
-  and CommonJS (`.cjs`, `.d.cts`) for the main entry and for the 1.x deep
-  imports `@oxog/env-lock/src/index`, `/src/crypto` and `/src/parser` (with or
-  without `.js`), which keep working with `import` and `require()` and export
-  the same names and the same function instances as the main entry.
-- `main` is now `./dist/index.cjs`, `module` `./dist/index.js` and `types`
-  `./dist/index.d.cts`; every `exports` entry has its own ESM and CommonJS types,
-  and `typesVersions` gives the deep imports types under `moduleResolution: "node"`
-  (in 1.2.0 they had none).
+  and CommonJS (`.cjs`, `.d.cts`) in `dist/src/`. The 1.x deep imports
+  `@oxog/env-lock/src/index`, `/src/crypto` and `/src/parser` (with or without
+  `.js`) keep working through the same `./src/*` export patterns, with `import`
+  and `require()`, and export the same names and the same function instances as
+  the main entry; `import x from` still gives the whole module object, as it did
+  for the 1.x CommonJS files.
+- `main` is now `./dist/src/index.cjs`, `module` `./dist/src/index.js` and `types`
+  `./dist/src/index.d.cts`; every `exports` entry has its own ESM and CommonJS
+  types, and `typesVersions` gives the deep imports types under
+  `moduleResolution: "node"` (in 1.2.0 they had none).
 - `require()` of an entry now also returns a `default` property (the same object
   `import envLock from '@oxog/env-lock'` gives), plus `__esModule: true`.
 - `engines.node` is now `>=18` (was `>=16.0.0`; Node 16 is end-of-life and no
