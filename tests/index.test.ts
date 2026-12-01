@@ -3,56 +3,60 @@
  * Tests config() method and module exports
  */
 
-const { describe, it, beforeEach, afterEach } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('../src/crypto.js');
+import { describe, it, beforeEach, afterEach } from 'vitest';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as crypto from '../src/crypto';
+import * as envLockModule from '../src/index';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 describe('index.js - Module Exports', () => {
   it('should export config function', () => {
-    const envLock = require('../src/index.js');
+    const envLock = envLockModule;
     assert.strictEqual(typeof envLock.config, 'function');
   });
 
   it('should export load function (alias)', () => {
-    const envLock = require('../src/index.js');
+    const envLock = envLockModule;
     assert.strictEqual(typeof envLock.load, 'function');
   });
 
   it('should export encrypt function', () => {
-    const envLock = require('../src/index.js');
+    const envLock = envLockModule;
     assert.strictEqual(typeof envLock.encrypt, 'function');
   });
 
   it('should export decrypt function', () => {
-    const envLock = require('../src/index.js');
+    const envLock = envLockModule;
     assert.strictEqual(typeof envLock.decrypt, 'function');
   });
 
   it('should export generateKey function', () => {
-    const envLock = require('../src/index.js');
+    const envLock = envLockModule;
     assert.strictEqual(typeof envLock.generateKey, 'function');
   });
 
   it('should export parse function', () => {
-    const envLock = require('../src/index.js');
+    const envLock = envLockModule;
     assert.strictEqual(typeof envLock.parse, 'function');
   });
 
   it('should export stringify function', () => {
-    const envLock = require('../src/index.js');
+    const envLock = envLockModule;
     assert.strictEqual(typeof envLock.stringify, 'function');
   });
 });
 
 describe('index.js - config() Without Key', () => {
-  let envLock;
-  let originalEnv;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
 
   beforeEach(() => {
     // Clear module cache to get fresh instance
-    delete require.cache[require.resolve('../src/index.js')];
 
     // Save original environment
     originalEnv = { ...process.env };
@@ -60,7 +64,7 @@ describe('index.js - config() Without Key', () => {
     // Remove OXOG_ENV_KEY if exists
     delete process.env.OXOG_ENV_KEY;
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -81,15 +85,14 @@ describe('index.js - config() Without Key', () => {
 });
 
 describe('index.js - config() With Invalid File', () => {
-  let envLock;
-  let originalEnv;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
   const testKey = crypto.generateKey();
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
     originalEnv = { ...process.env };
     process.env.OXOG_ENV_KEY = testKey;
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -114,14 +117,13 @@ describe('index.js - config() With Invalid File', () => {
 });
 
 describe('index.js - config() With Valid Encrypted File', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
-  let testKey;
-  let testEnvLockPath;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
+  let testKey: string;
+  let testEnvLockPath: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
 
     // Create test directory
     testDir = path.join(__dirname, 'temp_test_' + Date.now());
@@ -140,7 +142,7 @@ describe('index.js - config() With Valid Encrypted File', () => {
     originalEnv = { ...process.env };
     process.env.OXOG_ENV_KEY = testKey;
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -207,13 +209,12 @@ describe('index.js - config() With Valid Encrypted File', () => {
 });
 
 describe('index.js - config() With Wrong Key', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
-  let testEnvLockPath;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
+  let testEnvLockPath: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
 
     // Create test directory
     testDir = path.join(__dirname, 'temp_test_wrong_' + Date.now());
@@ -233,7 +234,7 @@ describe('index.js - config() With Wrong Key', () => {
     originalEnv = { ...process.env };
     process.env.OXOG_ENV_KEY = wrongKey;
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -260,13 +261,12 @@ describe('index.js - config() With Wrong Key', () => {
 });
 
 describe('index.js - config() With Empty File', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
-  let testEnvLockPath;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
+  let testEnvLockPath: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
 
     // Create test directory
     testDir = path.join(__dirname, 'temp_test_empty_' + Date.now());
@@ -280,7 +280,7 @@ describe('index.js - config() With Empty File', () => {
     originalEnv = { ...process.env };
     process.env.OXOG_ENV_KEY = crypto.generateKey();
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -307,14 +307,13 @@ describe('index.js - config() With Empty File', () => {
 });
 
 describe('index.js - config() Options', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
-  let testKey;
-  let testEnvLockPath;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
+  let testKey: string;
+  let testEnvLockPath: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
 
     testDir = path.join(__dirname, 'temp_test_options_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
@@ -329,7 +328,7 @@ describe('index.js - config() Options', () => {
     originalEnv = { ...process.env };
     process.env.OXOG_ENV_KEY = testKey;
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -392,14 +391,13 @@ describe('index.js - config() Options', () => {
 });
 
 describe('index.js - config() With Complex Data', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
-  let testKey;
-  let testEnvLockPath;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
+  let testKey: string;
+  let testEnvLockPath: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
 
     testDir = path.join(__dirname, 'temp_test_complex_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
@@ -419,7 +417,7 @@ MULTILINE="line1\\nline2"`;
     originalEnv = { ...process.env };
     process.env.OXOG_ENV_KEY = testKey;
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -454,14 +452,13 @@ MULTILINE="line1\\nline2"`;
 });
 
 describe('index.js - load() Alias', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
-  let testKey;
-  let testEnvLockPath;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
+  let testKey: string;
+  let testEnvLockPath: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
 
     testDir = path.join(__dirname, 'temp_test_load_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
@@ -476,7 +473,7 @@ describe('index.js - load() Alias', () => {
     originalEnv = { ...process.env };
     process.env.OXOG_ENV_KEY = testKey;
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -498,7 +495,7 @@ describe('index.js - load() Alias', () => {
 });
 
 describe('index.js - Exported Crypto Functions', () => {
-  const envLock = require('../src/index.js');
+  const envLock = envLockModule;
 
   it('should encrypt and decrypt correctly', () => {
     const key = envLock.generateKey();
@@ -517,7 +514,7 @@ describe('index.js - Exported Crypto Functions', () => {
 });
 
 describe('index.js - Exported Parser Functions', () => {
-  const envLock = require('../src/index.js');
+  const envLock = envLockModule;
 
   it('should parse .env content correctly', () => {
     const content = 'KEY1=value1\nKEY2=value2';
@@ -539,15 +536,14 @@ describe('index.js - Exported Parser Functions', () => {
 });
 
 describe('index.js - Console Output Coverage', () => {
-  let envLock;
-  let originalEnv;
-  let originalWarn;
-  let originalError;
-  let originalLog;
-  let testDir;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let originalWarn: typeof console.warn;
+  let originalError: typeof console.error;
+  let originalLog: typeof console.log;
+  let testDir: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
     originalEnv = { ...process.env };
     originalWarn = console.warn;
     originalError = console.error;
@@ -556,7 +552,7 @@ describe('index.js - Console Output Coverage', () => {
     testDir = path.join(__dirname, 'temp_console_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -679,20 +675,19 @@ describe('index.js - Console Output Coverage', () => {
 });
 
 describe('index.js - File System Error Coverage', () => {
-  let envLock;
-  let originalEnv;
-  let originalError;
-  let testDir;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let originalError: typeof console.error;
+  let testDir: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
     originalEnv = { ...process.env };
     originalError = console.error;
 
     testDir = path.join(__dirname, 'temp_fs_error_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
 
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
   });
 
   afterEach(() => {
@@ -748,14 +743,13 @@ describe('index.js - File System Error Coverage', () => {
 });
 
 describe('index.js - Edge Cases and Advanced Scenarios', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
 
   beforeEach(() => {
-    // Fresh require for each test
-    delete require.cache[require.resolve('../src/index.js')];
-    envLock = require('../src/index.js');
+    // The module has no state of its own, so one instance serves every test
+    envLock = envLockModule;
 
     // Save original environment
     originalEnv = { ...process.env };
@@ -792,7 +786,8 @@ describe('index.js - Edge Cases and Advanced Scenarios', () => {
     } catch (err) {
       // Symbolic link creation may fail on some systems (e.g., Windows without admin)
       // Skip this test if symlinks are not supported
-      if (err.code === 'EPERM' || err.code === 'ENOSYS') {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'EPERM' || code === 'ENOSYS') {
         return;
       }
       throw err;
@@ -892,14 +887,13 @@ describe('index.js - Edge Cases and Advanced Scenarios', () => {
 });
 
 describe('index.js - BUG-002: Allow Legitimate Node.js Environment Variables', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
-  let testKey;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
+  let testKey: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
     originalEnv = { ...process.env };
     testDir = path.join(__dirname, `test-bug002-${Date.now()}`);
     fs.mkdirSync(testDir, { recursive: true });
@@ -996,13 +990,12 @@ describe('index.js - BUG-002: Allow Legitimate Node.js Environment Variables', (
 });
 
 describe('index.js - configAsync() Asynchronous API', () => {
-  let envLock;
-  let originalEnv;
-  let testDir;
+  let envLock: typeof envLockModule;
+  let originalEnv: NodeJS.ProcessEnv;
+  let testDir: string;
 
   beforeEach(() => {
-    delete require.cache[require.resolve('../src/index.js')];
-    envLock = require('../src/index.js');
+    envLock = envLockModule;
     originalEnv = { ...process.env };
     testDir = path.join(__dirname, `test-async-${Date.now()}`);
     fs.mkdirSync(testDir, { recursive: true });
@@ -1169,9 +1162,8 @@ describe('index.js - configAsync() Asynchronous API', () => {
 });
 
 describe('index.js - Loading real-world .env syntax', () => {
-  const os = require('node:os');
-  let dir;
-  const saved = {};
+  let dir: string;
+  const saved: Record<string, string | undefined> = {};
   const keys = ['OXOG_ENV_KEY', 'ELT_QUOTED', 'ELT_EXPORTED', 'ELT_AFTER'];
 
   beforeEach(() => {
@@ -1198,7 +1190,7 @@ describe('index.js - Loading real-world .env syntax', () => {
     fs.writeFileSync(lockPath, crypto.encrypt('export ELT_EXPORTED=1\nELT_AFTER=2\nELT_QUOTED="db password" # production', key));
     process.env.OXOG_ENV_KEY = key;
 
-    const { config, configAsync } = require('../src/index.js');
+    const { config, configAsync } = envLockModule;
     assert.deepStrictEqual(config({ path: lockPath, silent: true }), { ELT_EXPORTED: '1', ELT_AFTER: '2', ELT_QUOTED: 'db password' });
     assert.strictEqual(process.env.ELT_QUOTED, 'db password');
     assert.strictEqual(process.env.ELT_EXPORTED, '1');
@@ -1210,12 +1202,12 @@ describe('index.js - Loading real-world .env syntax', () => {
     const lockPath = path.join(dir, '.env.lock');
     fs.writeFileSync(lockPath, crypto.encrypt('ELT_AFTER=ok', key));
     process.env.OXOG_ENV_KEY = `${key}\n`;
-    const { config } = require('../src/index.js');
+    const { config } = envLockModule;
     assert.deepStrictEqual(config({ path: lockPath, silent: true }), { ELT_AFTER: 'ok' });
   });
 
   it('exports the documented constants from the main entry', () => {
-    const envLock = require('../src/index.js');
+    const envLock = envLockModule;
     assert.strictEqual(envLock.ALGORITHM, 'aes-256-gcm');
     assert.strictEqual(envLock.KEY_LENGTH, 32);
     assert.strictEqual(envLock.IV_LENGTH, 12);
@@ -1223,11 +1215,73 @@ describe('index.js - Loading real-world .env syntax', () => {
     assert.strictEqual(envLock.MAX_INPUT_SIZE, 10 * 1024 * 1024);
   });
 
-  it('exposes every export as an ESM named export', async () => {
-    const esm = await import('../src/index.js');
-    const cjs = require('../src/index.js');
-    for (const name of Object.keys(cjs)) {
-      assert.strictEqual(esm[name], cjs[name], name);
+  it('exposes every export as an ESM named export and on the default export', () => {
+    // The default export is the object `require('@oxog/env-lock')` returned in 1.x.
+    const { default: defaultExport, ...named } = envLockModule;
+    assert.deepStrictEqual(Object.keys(defaultExport).sort(), Object.keys(named).sort());
+    for (const name of Object.keys(named) as Array<keyof typeof named>) {
+      assert.strictEqual(defaultExport[name], named[name], name);
     }
+  });
+});
+
+describe('index.js - Non-silent reporting', () => {
+  let dir: string;
+  let savedKey: string | undefined;
+  let messages: { level: 'log' | 'warn' | 'error'; text: string }[];
+  const originals = { log: console.log, warn: console.warn, error: console.error };
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-lock-report-'));
+    savedKey = process.env.OXOG_ENV_KEY;
+    delete process.env.OXOG_ENV_KEY;
+    messages = [];
+    for (const level of ['log', 'warn', 'error'] as const) {
+      console[level] = (text: string) => { messages.push({ level, text }); };
+    }
+  });
+
+  afterEach(() => {
+    Object.assign(console, originals);
+    if (savedKey === undefined) delete process.env.OXOG_ENV_KEY;
+    else process.env.OXOG_ENV_KEY = savedKey;
+    for (const name of ['ELT_REPORT_OK']) delete process.env[name];
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('warns about skipped keys (dangerous or longer than 256 characters) and counts them', () => {
+    const key = crypto.generateKey();
+    const lockPath = path.join(dir, '.env.lock');
+    fs.writeFileSync(lockPath, crypto.encrypt(`ELT_REPORT_OK=1\nNODE_OPTIONS=--inspect\n${'K'.repeat(257)}=x`, key));
+    process.env.OXOG_ENV_KEY = key;
+    const result = envLockModule.config({ path: lockPath, override: true });
+    assert.strictEqual(process.env.ELT_REPORT_OK, '1');
+    assert.strictEqual(Object.keys(result).length, 3);
+    assert.strictEqual(messages.filter(m => m.level === 'warn' && m.text.includes('Skipping invalid or dangerous')).length, 2);
+    assert.ok(messages.some(m => m.level === 'log' && m.text.includes('loaded 1 environment variable(s)') && m.text.includes('(2 skipped due to invalid keys)')));
+  });
+
+  it('configAsync() warns when OXOG_ENV_KEY is missing', async () => {
+    assert.deepStrictEqual(await envLockModule.configAsync({ path: path.join(dir, '.env.lock') }), {});
+    assert.ok(messages.some(m => m.level === 'warn' && m.text.includes('OXOG_ENV_KEY environment variable is not set')));
+  });
+
+  it('configAsync() warns about an empty or missing lock file', async () => {
+    process.env.OXOG_ENV_KEY = crypto.generateKey();
+    const empty = path.join(dir, 'empty.env.lock');
+    fs.writeFileSync(empty, '  \n');
+    assert.deepStrictEqual(await envLockModule.configAsync({ path: empty }), {});
+    assert.deepStrictEqual(await envLockModule.configAsync({ path: path.join(dir, 'missing.env.lock') }), {});
+    assert.ok(messages.some(m => m.level === 'warn' && m.text.includes('.env.lock file is empty')));
+    assert.ok(messages.some(m => m.level === 'warn' && m.text.includes('.env.lock file not found')));
+  });
+
+  it('configAsync() reports other read errors without details', async () => {
+    process.env.OXOG_ENV_KEY = crypto.generateKey();
+    assert.deepStrictEqual(await envLockModule.configAsync({ path: dir }), {}); // EISDIR
+    assert.deepStrictEqual(messages.filter(m => m.level === 'error').map(m => m.text), ['[env-lock] Error: Failed to load .env.lock file']);
+    messages = [];
+    assert.deepStrictEqual(await envLockModule.configAsync({ path: dir, silent: true }), {});
+    assert.deepStrictEqual(messages, []);
   });
 });

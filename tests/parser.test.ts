@@ -3,9 +3,9 @@
  * Tests all .env parsing and stringification functionality
  */
 
-const { describe, it } = require('node:test');
-const assert = require('node:assert');
-const parser = require('../src/parser.js');
+import { describe, it } from 'vitest';
+import assert from 'node:assert';
+import * as parser from '../src/parser';
 
 describe('parser.js - Basic Parsing', () => {
   it('should parse simple KEY=VALUE', () => {
@@ -45,12 +45,12 @@ describe('parser.js - Basic Parsing', () => {
   });
 
   it('should handle null input', () => {
-    const result = parser.parse(null);
+    const result = parser.parse(null as any);
     assert.deepStrictEqual(result, {});
   });
 
   it('should handle undefined input', () => {
-    const result = parser.parse(undefined);
+    const result = parser.parse(undefined as any);
     assert.deepStrictEqual(result, {});
   });
 
@@ -188,8 +188,8 @@ describe('parser.js - Multiline Values', () => {
   it('should handle unclosed quote spanning multiple lines', () => {
     const content = 'KEY="line 1\nline 2\nline 3"';
     const result = parser.parse(content);
-    assert.ok(result.KEY.includes('line 1'));
-    assert.ok(result.KEY.includes('line 2'));
+    assert.ok(result.KEY!.includes('line 1'));
+    assert.ok(result.KEY!.includes('line 2'));
   });
 
   it('should handle trailing whitespace after closing quote on multiline values', () => {
@@ -379,12 +379,12 @@ describe('parser.js - Stringify', () => {
   });
 
   it('should handle null input', () => {
-    const result = parser.stringify(null);
+    const result = parser.stringify(null as any);
     assert.strictEqual(result, '');
   });
 
   it('should handle undefined input', () => {
-    const result = parser.stringify(undefined);
+    const result = parser.stringify(undefined as any);
     assert.strictEqual(result, '');
   });
 

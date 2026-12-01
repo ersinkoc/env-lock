@@ -10,11 +10,8 @@
 
 /**
  * True when text[from..] is only whitespace, optionally followed by a # comment.
- * @param {string} text
- * @param {number} from
- * @returns {boolean}
  */
-function isTrailer(text, from) {
+function isTrailer(text: string, from: number): boolean {
   let i = from;
   while (i < text.length && (text[i] === ' ' || text[i] === '\t' || text[i] === '\r')) i++;
   return i === text.length || text[i] === '#';
@@ -25,11 +22,11 @@ function isTrailer(text, from) {
  * the value when it is followed by nothing but whitespace or a `#` comment, so
  * values such as `"say "hi" now"` keep their inner quotes. Runs in linear time.
  *
- * @param {string} text - Text after the opening quote
- * @param {string} quote - `"` or `'`
- * @returns {number} Index of the closing quote, or -1
+ * @param text - Text after the opening quote
+ * @param quote - `"` or `'`
+ * @returns Index of the closing quote, or -1
  */
-function findClosingQuote(text, quote) {
+function findClosingQuote(text: string, quote: '"' | "'"): number {
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     if (quote === '"' && char === '\\') {
@@ -64,35 +61,35 @@ function findClosingQuote(text, quote) {
  * - Single quoted values: # characters are preserved literally
  * - Double quoted values: # characters are preserved literally
  *
- * @param {string} content - The .env file content to parse
- * @returns {Object} Object containing parsed key-value pairs
- * @throws {Error} If a double-quoted value is not closed before EOF
+ * @param content - The .env file content to parse
+ * @returns Object containing parsed key-value pairs
+ * @throws If a double-quoted value is not closed before EOF
  */
-function parse(content) {
+export function parse(content: string): Record<string, string> {
   if (!content || typeof content !== 'string') {
     return {};
   }
 
-  const result = {};
+  const result: Record<string, string> = {};
   const lines = content.split(/\r?\n/);
   let i = 0;
 
   // nextClosing[j]: first line >= j holding a closing double quote (-1 if none).
   // Computed once, on first use, so malformed input cannot cause quadratic scans.
-  let nextClosing = null;
-  const findClosingLine = (from) => {
+  let nextClosing: number[] | null = null;
+  const findClosingLine = (from: number): number => {
     if (nextClosing === null) {
-      nextClosing = new Array(lines.length + 1);
+      nextClosing = new Array<number>(lines.length + 1);
       nextClosing[lines.length] = -1;
       for (let j = lines.length - 1; j >= 0; j--) {
-        nextClosing[j] = findClosingQuote(lines[j], '"') !== -1 ? j : nextClosing[j + 1];
+        nextClosing[j] = findClosingQuote(lines[j]!, '"') !== -1 ? j : nextClosing[j + 1]!;
       }
     }
-    return from < lines.length ? nextClosing[from] : -1;
+    return from < lines.length ? nextClosing[from]! : -1;
   };
 
   while (i < lines.length) {
-    const line = lines[i].trim();
+    const line = lines[i]!.trim();
 
     // Skip empty lines and comments
     if (line === '' || line.startsWith('#')) {
@@ -141,7 +138,7 @@ function parse(content) {
         // Multi-line value: everything up to the next line that closes the quote
         const j = findClosingLine(i + 1);
         if (j !== -1) {
-          const closingLine = lines[j];
+          const closingLine = lines[j]!;
           const multilineLines = [rest, ...lines.slice(i + 1, j), closingLine.substring(0, findClosingQuote(closingLine, '"'))];
           value = unescapeValue(multilineLines.join('\n'));
           i = j;
@@ -167,29 +164,29 @@ function parse(content) {
   return result;
 }
 
-const ESCAPES = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
+const ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
 
 /**
  * Unescapes common escape sequences in double-quoted values
- * @param {string} value - The value to unescape
- * @returns {string} Unescaped value
+ * @param value - The value to unescape
+ * @returns Unescaped value
  */
-function unescapeValue(value) {
-  return value.replace(/\\([nrt"\\])/g, (_, char) => ESCAPES[char]);
+function unescapeValue(value: string): string {
+  return value.replace(/\\([nrt"\\])/g, (_, char: string) => ESCAPES[char]!);
 }
 
 /**
  * Serializes a key-value object into .env file format
  *
- * @param {Object} obj - Object containing key-value pairs
- * @returns {string} Serialized .env file content
+ * @param obj - Object containing key-value pairs
+ * @returns Serialized .env file content
  */
-function stringify(obj) {
+export function stringify(obj: Record<string, unknown>): string {
   if (!obj || typeof obj !== 'object') {
     return '';
   }
 
-  const lines = [];
+  const lines: string[] = [];
 
   for (const [key, value] of Object.entries(obj)) {
     // Skip keys that cannot be written as a single KEY=VALUE line (a newline
@@ -199,6 +196,7 @@ function stringify(obj) {
     }
 
     // Convert value to string
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- documented: values are written with String()
     const stringValue = value === null || value === undefined ? '' : String(value);
 
     // Check if value needs quoting
@@ -229,7 +227,13 @@ function stringify(obj) {
   return lines.join('\n');
 }
 
-module.exports = {
+/**
+ * Both exports as one object, so `import parser from '@oxog/env-lock/src/parser'`
+ * keeps working as it did when the package was CommonJS.
+ */
+const parser = {
   parse,
   stringify
-};
+} as const;
+
+export default parser;

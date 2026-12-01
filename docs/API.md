@@ -754,7 +754,7 @@ Exit status: `0` on success, `1` on any error (unknown command or option, bad ke
 ## Type Definitions
 
 ```typescript
-// Shipped as src/index.d.ts (used automatically by TypeScript)
+// Shipped as dist/index.d.ts and dist/index.d.cts (used automatically by TypeScript)
 // Runtime API
 interface ConfigOptions {
   path?: string;

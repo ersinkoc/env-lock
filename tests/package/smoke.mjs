@@ -10,3 +10,11 @@ const key = generateKey();
 assert.strictEqual(decrypt(encrypt('A=1', key), key), 'A=1');
 assert.deepStrictEqual(parse(stringify({ A: "'quoted'" })), { A: "'quoted'" });
 console.log('ESM smoke ok');
+
+// 1.x deep imports had a default export (module.exports) too
+const { default: cryptoDefault } = await import('@oxog/env-lock/src/crypto');
+const { default: parserDefault, parse: parseDeep } = await import('@oxog/env-lock/src/parser.js');
+assert.strictEqual(cryptoDefault.decrypt, decrypt);
+assert.strictEqual(parserDefault.parse, parseDeep);
+assert.strictEqual(parseDeep, parse);
+console.log('ESM deep-import smoke ok');

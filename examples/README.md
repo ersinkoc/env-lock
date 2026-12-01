@@ -6,9 +6,9 @@ This directory contains practical examples demonstrating various use cases for `
 
 | File | Description |
 |------|-------------|
-| [`basic-usage.js`](./basic-usage.js) | Simplest way to use env-lock in a Node.js app |
-| [`advanced-usage.js`](./advanced-usage.js) | Advanced features and options |
-| [`express-integration.js`](./express-integration.js) | Integration with Express.js web framework |
+| [`basic-usage.cjs`](./basic-usage.cjs) | Simplest way to use env-lock in a Node.js app |
+| [`advanced-usage.cjs`](./advanced-usage.cjs) | Advanced features and options |
+| [`express-integration.cjs`](./express-integration.cjs) | Integration with Express.js web framework |
 | [`github-actions.yml`](./github-actions.yml) | CI/CD pipeline with GitHub Actions |
 | [`Dockerfile.example`](./Dockerfile.example) | Docker container configuration |
 | [`docker-compose.example.yml`](./docker-compose.example.yml) | Docker Compose multi-service setup |
@@ -31,17 +31,17 @@ Run with:
 OXOG_ENV_KEY=your_key node index.js
 ```
 
-See [`basic-usage.js`](./basic-usage.js) for complete example.
+See [`basic-usage.cjs`](./basic-usage.cjs) for complete example.
 
 ### 2. Advanced Features
 
 Learn about custom paths, override options, and direct crypto operations:
 
 ```bash
-node examples/advanced-usage.js
+node examples/advanced-usage.cjs
 ```
 
-See [`advanced-usage.js`](./advanced-usage.js) for details.
+See [`advanced-usage.cjs`](./advanced-usage.cjs) for details.
 
 ### 3. Web Framework Integration
 
@@ -49,10 +49,10 @@ Example Express.js application showing best practices:
 
 ```bash
 npm install express
-OXOG_ENV_KEY=your_key node examples/express-integration.js
+OXOG_ENV_KEY=your_key node examples/express-integration.cjs
 ```
 
-See [`express-integration.js`](./express-integration.js) for full implementation.
+See [`express-integration.cjs`](./express-integration.cjs) for full implementation.
 
 ### 4. Docker Deployment
 
@@ -192,8 +192,8 @@ npx env-lock encrypt
 export OXOG_ENV_KEY=<your_generated_key>
 
 # Run examples
-node examples/basic-usage.js
-node examples/advanced-usage.js
+node examples/basic-usage.cjs
+node examples/advanced-usage.cjs
 ```
 
 ## Real-World Scenarios

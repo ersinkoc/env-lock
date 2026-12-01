@@ -8,9 +8,9 @@
  * @license MIT
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-const {
+import fs from 'node:fs';
+import path from 'node:path';
+import {
   encrypt,
   decrypt,
   generateKey,
@@ -19,8 +19,8 @@ const {
   IV_LENGTH,
   AUTH_TAG_LENGTH,
   MAX_INPUT_SIZE
-} = require('./crypto');
-const { parse, stringify } = require('./parser');
+} from './crypto';
+import { parse, stringify } from './parser';
 
 // Dangerous environment variable keys that should never be set from .env files
 // BUG-002 fix: Removed NODE_DEBUG, NODE_PATH (legitimate Node.js vars)
@@ -38,10 +38,10 @@ const MAX_ENV_KEY_LENGTH = 256;
 
 /**
  * Validates environment variable key name
- * @param {string} key - Key to validate
- * @returns {boolean} True if key is valid
+ * @param key - Key to validate
+ * @returns True if key is valid
  */
-function isValidEnvKey(key) {
+function isValidEnvKey(key: string): boolean {
   // Check key length first (prevent DoS via extremely long keys)
   if (!key || typeof key !== 'string' || key.length === 0 || key.length > MAX_ENV_KEY_LENGTH) {
     return false;
@@ -58,27 +58,30 @@ function isValidEnvKey(key) {
   return validKeyPattern.test(key);
 }
 
-/**
- * Configuration options for the config() method
- * @typedef {Object} ConfigOptions
- * @property {string} [path] - Path to .env.lock file (default: .env.lock in current directory)
- * @property {string} [encoding] - File encoding (default: utf8)
- * @property {boolean} [override] - Whether to override existing env variables (default: false)
- * @property {boolean} [silent] - Suppress warnings and errors (default: false)
- */
+/** Options for {@link config} / {@link configAsync}. */
+export interface ConfigOptions {
+  /** Path to the .env.lock file. Default: `.env.lock` in `process.cwd()`. */
+  path?: string;
+  /** File encoding. Default: `'utf8'`. */
+  encoding?: BufferEncoding;
+  /** Overwrite variables that already exist in `process.env`. Default: `false`. */
+  override?: boolean;
+  /** Suppress warnings and errors. Default: `false`. */
+  silent?: boolean;
+}
 
 /**
  * Core logic for processing decrypted .env content
  * BUG-003 fix: Extract common logic to eliminate duplication between config() and configAsync()
- * @param {string} encryptedContent - The encrypted content to decrypt
- * @param {string} encryptionKey - The encryption key
- * @param {boolean} override - Whether to override existing variables
- * @param {boolean} silent - Whether to suppress output
- * @returns {Object} Parsed environment variables
+ * @param encryptedContent - The encrypted content to decrypt
+ * @param encryptionKey - The encryption key
+ * @param override - Whether to override existing variables
+ * @param silent - Whether to suppress output
+ * @returns Parsed environment variables
  */
-function processEnvLock(encryptedContent, encryptionKey, override, silent) {
+function processEnvLock(encryptedContent: string, encryptionKey: string, override: boolean, silent: boolean): Record<string, string> {
   // Decrypt content
-  let decryptedContent;
+  let decryptedContent: string;
   try {
     decryptedContent = decrypt(encryptedContent, encryptionKey);
   } catch (error) {
@@ -130,7 +133,9 @@ function processEnvLock(encryptedContent, encryptionKey, override, silent) {
 }
 
 /**
- * Loads and decrypts .env.lock file, injecting variables into process.env
+ * Loads and decrypts .env.lock file, injecting variables into process.env.
+ * Never throws: returns `{}` when the key or file is missing or decryption
+ * fails (an error is logged unless `silent`).
  *
  * Behavior:
  * 1. Checks if OXOG_ENV_KEY environment variable exists
@@ -140,10 +145,10 @@ function processEnvLock(encryptedContent, encryptionKey, override, silent) {
  * 5. Parses decrypted content
  * 6. Injects variables into process.env (doesn't override by default)
  *
- * @param {ConfigOptions} [options={}] - Configuration options
- * @returns {Object} Object containing parsed environment variables (empty if failed)
+ * @param options - Configuration options
+ * @returns Object containing parsed environment variables (empty if failed)
  */
-function config(options = {}) {
+export function config(options: ConfigOptions = {}): Record<string, string> {
   // Default options
   const {
     path: envLockPath = path.resolve(process.cwd(), '.env.lock'),
@@ -180,7 +185,7 @@ function config(options = {}) {
     return processEnvLock(encryptedContent, encryptionKey, override, silent);
   } catch (error) {
     // Handle file not found error specifically
-    if (error.code === 'ENOENT') {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       if (!silent) {
         console.warn(
           '[env-lock] Warning: .env.lock file not found. ' +
@@ -201,10 +206,10 @@ function config(options = {}) {
 /**
  * Async version of config() - loads and decrypts .env.lock file asynchronously
  *
- * @param {ConfigOptions} [options={}] - Configuration options
- * @returns {Promise<Object>} Promise resolving to object containing parsed environment variables
+ * @param options - Configuration options
+ * @returns Promise resolving to object containing parsed environment variables
  */
-async function configAsync(options = {}) {
+export async function configAsync(options: ConfigOptions = {}): Promise<Record<string, string>> {
   // Default options
   const {
     path: envLockPath = path.resolve(process.cwd(), '.env.lock'),
@@ -241,7 +246,7 @@ async function configAsync(options = {}) {
     return processEnvLock(encryptedContent, encryptionKey, override, silent);
   } catch (error) {
     // Handle file not found error specifically
-    if (error.code === 'ENOENT') {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       if (!silent) {
         console.warn(
           '[env-lock] Warning: .env.lock file not found. ' +
@@ -263,7 +268,7 @@ async function configAsync(options = {}) {
  * Legacy dotenv-compatible method
  * Alias for config()
  */
-function load(options) {
+export function load(options?: ConfigOptions): Record<string, string> {
   return config(options);
 }
 
@@ -271,13 +276,17 @@ function load(options) {
  * Async version of load()
  * Alias for configAsync()
  */
-function loadAsync(options) {
+export function loadAsync(options?: ConfigOptions): Promise<Record<string, string>> {
   return configAsync(options);
 }
 
-// Plain identifiers only, so Node's CommonJS lexer exposes every name as an
-// ESM named export (`import { parse } from '@oxog/env-lock'`).
-module.exports = {
+export { encrypt, decrypt, generateKey, parse, stringify, ALGORITHM, KEY_LENGTH, IV_LENGTH, AUTH_TAG_LENGTH, MAX_INPUT_SIZE };
+
+/**
+ * Every export as one object, so `import envLock from '@oxog/env-lock'` keeps
+ * working as it did when the package was CommonJS.
+ */
+const envLock = {
   config,
   configAsync,
   load,
@@ -292,4 +301,6 @@ module.exports = {
   IV_LENGTH,
   AUTH_TAG_LENGTH,
   MAX_INPUT_SIZE
-};
+} as const;
+
+export default envLock;

@@ -9,7 +9,7 @@ This document provides comprehensive testing procedures to validate the @oxog/en
 ### Run All Tests
 ```bash
 npm test
-# Expected: ✅ 175/175 tests passing
+# Expected: all tests passing
 ```
 
 ### Test Coverage
@@ -21,6 +21,8 @@ npm run test:coverage
 ---
 
 ## Manual Testing Procedures
+
+The CLI and the `dist/` modules used below come from the build: run `npm run build` first.
 
 ### 1. Basic Encryption/Decryption
 
@@ -128,7 +130,7 @@ const content = 'KEY=' + 'x'.repeat(1024 * 1024);
 fs.writeFileSync('large.env', content);
 
 // Time encryption/decryption
-const { encrypt, decrypt, generateKey } = require('./src/crypto');
+const { encrypt, decrypt, generateKey } = require('./dist/crypto.cjs');
 const key = generateKey();
 
 console.time('encrypt');
@@ -157,7 +159,7 @@ console.timeEnd('decrypt');
 
 #### BUG-002: Multiline Trailing Whitespace (Fixed)
 ```javascript
-const { parse } = require('./src/parser');
+const { parse } = require('./dist/parser.cjs');
 const result = parse('KEY="line1\nline2"   \nOTHER=value');
 console.assert(result.KEY === 'line1\nline2', 'Multiline bug present');
 console.assert(result.OTHER === 'value', 'Other key lost');
@@ -165,7 +167,7 @@ console.assert(result.OTHER === 'value', 'Other key lost');
 
 #### BUG-003: Unclosed Quote Warning (Fixed)
 ```javascript
-const { parse } = require('./src/parser');
+const { parse } = require('./dist/parser.cjs');
 const warnings = [];
 console.warn = (msg) => warnings.push(msg);
 parse('KEY="unclosed');
@@ -204,7 +206,7 @@ rm .env
 
 # 5. Load at runtime
 OXOG_ENV_KEY=$KEY node -e "
-  require('./src/index').config();
+  require('./dist/index.cjs').config();
   console.log('TEST:', process.env.TEST);
 "
 # Expected: TEST: value

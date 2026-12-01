@@ -3,13 +3,13 @@
  * Tests all encryption/decryption functionality with edge cases
  */
 
-const { describe, it } = require('node:test');
-const assert = require('node:assert');
-const crypto = require('../src/crypto.js');
-const { createHash } = require('node:crypto');
+import { describe, it } from 'vitest';
+import assert from 'node:assert';
+import * as crypto from '../src/crypto';
+import nodeCrypto, { createHash } from 'node:crypto';
 
 // Wraps an IV:TAG:DATA string in the v1 envelope written by 1.1.0 dev builds.
-function toV1(payload, timestamp = Date.now()) {
+function toV1(payload: string, timestamp = Date.now()): string {
   return `v1|${timestamp}|${createHash('sha256').update(payload).digest('hex')}|${payload}`;
 }
 
@@ -52,9 +52,9 @@ describe('crypto.js - Encryption', () => {
     assert.ok(!encrypted.startsWith('v1|'));
     const parts = encrypted.split(':');
     assert.strictEqual(parts.length, 3); // IV:TAG:DATA
-    assert.match(parts[0], /^[0-9a-f]{24}$/); // 12-byte IV
-    assert.match(parts[1], /^[0-9a-f]{32}$/); // 16-byte tag
-    assert.match(parts[2], /^[0-9a-f]+$/);
+    assert.match(parts[0]!, /^[0-9a-f]{24}$/); // 12-byte IV
+    assert.match(parts[1]!, /^[0-9a-f]{32}$/); // 16-byte tag
+    assert.match(parts[2]!, /^[0-9a-f]+$/);
   });
 
   it('should generate different IVs for same plaintext', () => {
@@ -114,14 +114,14 @@ describe('crypto.js - Encryption', () => {
 
   it('should throw error for null text', () => {
     assert.throws(
-      () => crypto.encrypt(null, validKey),
+      () => crypto.encrypt(null as any, validKey),
       /Text to encrypt must be a string/
     );
   });
 
   it('should throw error for undefined text', () => {
     assert.throws(
-      () => crypto.encrypt(undefined, validKey),
+      () => crypto.encrypt(undefined as any, validKey),
       /Text to encrypt must be a string/
     );
   });
@@ -136,14 +136,14 @@ describe('crypto.js - Encryption', () => {
 
   it('should throw error for null key', () => {
     assert.throws(
-      () => crypto.encrypt('test', null),
+      () => crypto.encrypt('test', null as any),
       /Encryption key must be a non-empty string/
     );
   });
 
   it('should throw error for undefined key', () => {
     assert.throws(
-      () => crypto.encrypt('test', undefined),
+      () => crypto.encrypt('test', undefined as any),
       /Encryption key must be a non-empty string/
     );
   });
@@ -203,7 +203,7 @@ describe('crypto.js - Decryption', () => {
 
   it('should throw error for tampered data', () => {
     const parts = encrypted.split(':');
-    parts[2] = 'ff' + parts[2].substring(2); // Tamper with encrypted data
+    parts[2] = 'ff' + parts[2]!.substring(2); // Tamper with encrypted data
     const tampered = parts.join(':');
     assert.throws(
       () => crypto.decrypt(tampered, validKey),
@@ -213,7 +213,7 @@ describe('crypto.js - Decryption', () => {
 
   it('should throw error for tampered auth tag', () => {
     const parts = encrypted.split(':');
-    parts[1] = 'ff' + parts[1].substring(2); // Tamper with auth tag
+    parts[1] = 'ff' + parts[1]!.substring(2); // Tamper with auth tag
     const tampered = parts.join(':');
     assert.throws(
       () => crypto.decrypt(tampered, validKey),
@@ -223,7 +223,7 @@ describe('crypto.js - Decryption', () => {
 
   it('should throw error for tampered IV', () => {
     const parts = encrypted.split(':');
-    parts[0] = 'ff' + parts[0].substring(2); // Tamper with IV
+    parts[0] = 'ff' + parts[0]!.substring(2); // Tamper with IV
     const tampered = parts.join(':');
     assert.throws(
       () => crypto.decrypt(tampered, validKey),
@@ -254,14 +254,14 @@ describe('crypto.js - Decryption', () => {
 
   it('should throw error for null cipher text', () => {
     assert.throws(
-      () => crypto.decrypt(null, validKey),
+      () => crypto.decrypt(null as any, validKey),
       /Cipher text must be a non-empty string/
     );
   });
 
   it('should throw error for undefined cipher text', () => {
     assert.throws(
-      () => crypto.decrypt(undefined, validKey),
+      () => crypto.decrypt(undefined as any, validKey),
       /Cipher text must be a non-empty string/
     );
   });
@@ -275,7 +275,7 @@ describe('crypto.js - Decryption', () => {
 
   it('should throw error for null key', () => {
     assert.throws(
-      () => crypto.decrypt(encrypted, null),
+      () => crypto.decrypt(encrypted, null as any),
       /Decryption key must be a non-empty string/
     );
   });
@@ -307,7 +307,6 @@ describe('crypto.js - Backward Compatibility', () => {
 
   it('should decrypt legacy format (without v1 metadata)', () => {
     // Create a legacy format encrypted string by manually constructing it
-    const nodeCrypto = require('node:crypto');
     const keyBuffer = Buffer.from(validKey, 'hex');
     const iv = nodeCrypto.randomBytes(12);
     const cipher = nodeCrypto.createCipheriv('aes-256-gcm', keyBuffer, iv);
@@ -337,7 +336,6 @@ describe('crypto.js - Backward Compatibility', () => {
     const oldContent = 'DATABASE_URL=postgresql://localhost/test\nAPI_KEY=old_key_123';
 
     // Create legacy format encryption
-    const nodeCrypto = require('node:crypto');
     const keyBuffer = Buffer.from(validKey, 'hex');
     const iv = nodeCrypto.randomBytes(12);
     const cipher = nodeCrypto.createCipheriv('aes-256-gcm', keyBuffer, iv);
@@ -356,7 +354,7 @@ describe('crypto.js - Backward Compatibility', () => {
 
     // Tamper with checksum (second field in v1|timestamp|checksum|payload)
     const parts = encrypted.split('|');
-    parts[2] = 'aaaa' + parts[2].substring(4); // Corrupt checksum
+    parts[2] = 'aaaa' + parts[2]!.substring(4); // Corrupt checksum
     const corrupted = parts.join('|');
 
     assert.throws(
@@ -465,10 +463,9 @@ describe('crypto.js - No key-locking "rate limiter"', () => {
 
 describe('crypto.js - Cryptographic properties', () => {
   const key = crypto.generateKey();
-  const nodeCrypto = require('node:crypto');
 
   it('is real AES-256-GCM: the output decrypts with node:crypto directly', () => {
-    const [ivHex, tagHex, dataHex] = crypto.encrypt('A=1', key).split(':');
+    const [ivHex, tagHex, dataHex] = crypto.encrypt('A=1', key).split(':') as [string, string, string];
     const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', Buffer.from(key, 'hex'), Buffer.from(ivHex, 'hex'));
     decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
     const out = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]).toString('utf8');
@@ -480,7 +477,7 @@ describe('crypto.js - Cryptographic properties', () => {
     const b = crypto.encrypt('A'.repeat(32), key).split(':');
     assert.notStrictEqual(a[0], b[0], 'IV must be random per encryption');
     assert.notStrictEqual(a[2], b[2], 'same plaintext must not produce the same ciphertext');
-    assert.ok(!/(.{8})\1\1/.test(a[2]), 'repeated plaintext blocks must not repeat in ciphertext');
+    assert.ok(!/(.{8})\1\1/.test(a[2]!), 'repeated plaintext blocks must not repeat in ciphertext');
   });
 
   it('uses a fresh IV for every one of 2000 encryptions', () => {
@@ -500,7 +497,7 @@ describe('crypto.js - Cryptographic properties', () => {
   });
 
   it('rejects truncated tags, truncated ciphertext, appended data and non-hex garbage', () => {
-    const [iv, tag, data] = crypto.encrypt('SECRET=value', key).split(':');
+    const [iv, tag, data] = crypto.encrypt('SECRET=value', key).split(':') as [string, string, string];
     const variants = [
       `${iv}:${tag.slice(0, 24)}:${data}`, // 12-byte tag (GCM tag truncation)
       `${iv}:${tag.slice(0, 8)}:${data}`, // 4-byte tag

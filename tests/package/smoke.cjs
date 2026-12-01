@@ -27,6 +27,9 @@ try {
   // 1.0.0-style deep imports keep working
   assert.strictEqual(require('@oxog/env-lock/src/crypto').decrypt(lock, key), require('@oxog/env-lock/src/crypto.js').decrypt(lock, key));
   assert.strictEqual(typeof require('@oxog/env-lock/src/parser').parse, 'function');
+  // ...and share the main entry's function instances, as the 1.x CommonJS modules did
+  assert.strictEqual(require('@oxog/env-lock/src/crypto').encrypt, envLock.encrypt);
+  assert.strictEqual(require('@oxog/env-lock/src/parser.js').parse, envLock.parse);
 
   // Installed bin
   const bin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'env-lock.cmd' : 'env-lock');

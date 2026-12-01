@@ -16,37 +16,41 @@
  * @license MIT
  */
 
-const crypto = require('node:crypto');
+import crypto from 'node:crypto';
 
 /**
  * Zeroes a buffer holding key material or plaintext. This is best effort only:
  * JavaScript gives no guarantee that secrets are wiped from memory (the hex key
  * and the plaintext also live in immutable strings the GC may copy).
- * @param {Buffer | undefined} buffer
  */
-function wipe(buffer) {
+function wipe(buffer: Buffer | undefined): void {
   if (buffer) {
     buffer.fill(0);
   }
 }
 
 // Constants
-const ALGORITHM = 'aes-256-gcm';
-const IV_LENGTH = 12; // 12 bytes (96 bits) for GCM mode
-const KEY_LENGTH = 32; // 32 bytes (256 bits) for AES-256
-const AUTH_TAG_LENGTH = 16; // 16 bytes (128 bits) for GCM auth tag
-const MAX_INPUT_SIZE = 10 * 1024 * 1024; // 10MB max input size for DoS prevention
+/** Cipher used for every lock file. */
+export const ALGORITHM = 'aes-256-gcm';
+/** IV length in bytes: 12 bytes (96 bits) for GCM mode. */
+export const IV_LENGTH = 12;
+/** Key length in bytes: 32 bytes (256 bits) for AES-256. */
+export const KEY_LENGTH = 32;
+/** Authentication tag length in bytes: 16 bytes (128 bits). */
+export const AUTH_TAG_LENGTH = 16;
+/** Maximum plaintext size in bytes (10 MB), for DoS prevention. */
+export const MAX_INPUT_SIZE: number = 10 * 1024 * 1024;
 
 /**
  * @deprecated Decryption is no longer rate limited (see clearRateLimit). Kept
  * for backwards compatibility of the export only.
  */
-const RATE_LIMIT_WINDOW = 60000;
+export const RATE_LIMIT_WINDOW: number = 60000;
 /**
  * @deprecated Decryption is no longer rate limited (see clearRateLimit). Kept
  * for backwards compatibility of the export only.
  */
-const MAX_FAILED_ATTEMPTS = 10;
+export const MAX_FAILED_ATTEMPTS: number = 10;
 
 const KEY_PATTERN = /^[0-9a-fA-F]{64}$/;
 const HEX_PATTERN = /^(?:[0-9a-fA-F]{2})*$/;
@@ -54,11 +58,11 @@ const DECRYPT_ERROR = 'Decryption failed: Invalid or corrupted data';
 
 /**
  * Validates that a value is a valid non-empty string
- * @param {*} value - Value to validate
- * @param {boolean} allowEmpty - Whether to allow empty strings (default: false)
- * @returns {boolean} True if valid string
+ * @param value - Value to validate
+ * @param allowEmpty - Whether to allow empty strings (default: false)
+ * @returns True if valid string
  */
-function isValidString(value, allowEmpty = false) {
+function isValidString(value: unknown, allowEmpty = false): boolean {
   if (typeof value !== 'string') {
     return false;
   }
@@ -69,10 +73,8 @@ function isValidString(value, allowEmpty = false) {
  * Converts a hex key string into a key buffer, rejecting anything that is not
  * exactly 64 hex characters (surrounding whitespace, such as the trailing
  * newline of a key file or secret store, is ignored).
- * @param {string} keyHex
- * @returns {Buffer}
  */
-function parseKey(keyHex) {
+function parseKey(keyHex: string): Buffer {
   const normalized = keyHex.trim();
   if (!KEY_PATTERN.test(normalized)) {
     throw new Error(
@@ -86,10 +88,8 @@ function parseKey(keyHex) {
 
 /**
  * Strictly decodes a hex field of the lock format.
- * @param {string} hex
- * @returns {Buffer}
  */
-function decodeHex(hex) {
+function decodeHex(hex: string): Buffer {
   if (!HEX_PATTERN.test(hex)) {
     throw new Error(DECRYPT_ERROR);
   }
@@ -105,29 +105,28 @@ function decodeHex(hex) {
  * legitimate key was locked out after 10 failures. Brute force is not a
  * practical threat against a random 256-bit key, and an attacker holding a
  * committed .env.lock can run offline anyway. This function is now a no-op.
- * @param {string} [_keyHex]
  */
-function clearRateLimit(_keyHex) {
+export function clearRateLimit(_keyHex?: string): void {
   // no-op, kept for backwards compatibility
 }
 
 /**
  * Generates a cryptographically secure random encryption key
- * @returns {string} A 32-byte key encoded as hexadecimal string (64 characters)
+ * @returns A 32-byte key encoded as hexadecimal string (64 characters)
  */
-function generateKey() {
+export function generateKey(): string {
   return crypto.randomBytes(KEY_LENGTH).toString('hex');
 }
 
 /**
  * Encrypts plaintext using AES-256-GCM.
  *
- * @param {string} text - The plaintext to encrypt
- * @param {string} keyHex - The 32-byte encryption key as hex string (64 characters)
- * @returns {string} Encrypted data in format: IV:AUTH_TAG:ENCRYPTED_DATA (hex)
- * @throws {Error} If key is invalid or encryption fails
+ * @param text - The plaintext to encrypt
+ * @param keyHex - The 32-byte encryption key as hex string (64 characters)
+ * @returns Encrypted data in format: IV:AUTH_TAG:ENCRYPTED_DATA (hex)
+ * @throws If the key is not 64 hex characters, the text exceeds `MAX_INPUT_SIZE`, or encryption fails
  */
-function encrypt(text, keyHex) {
+export function encrypt(text: string, keyHex: string): string {
   if (!isValidString(text, true)) {
     throw new Error('Text to encrypt must be a string');
   }
@@ -142,8 +141,8 @@ function encrypt(text, keyHex) {
   }
 
   const keyBuffer = parseKey(keyHex);
-  let iv;
-  let authTag;
+  let iv: Buffer | undefined;
+  let authTag: Buffer | undefined;
 
   try {
     // Fresh random IV for every encryption: never reuse an IV with the same key.
@@ -171,12 +170,12 @@ function encrypt(text, keyHex) {
  * is an unkeyed SHA-256 and the timestamp is not authenticated; integrity
  * comes from the GCM authentication tag alone.
  *
- * @param {string} cipherText - Encrypted data
- * @param {string} keyHex - The 32-byte decryption key as hex string (64 characters)
- * @returns {string} The decrypted plaintext
- * @throws {Error} If decryption fails (wrong key, tampered data, or invalid format)
+ * @param cipherText - Encrypted data
+ * @param keyHex - The 32-byte decryption key as hex string (64 characters)
+ * @returns The decrypted plaintext
+ * @throws `Decryption failed: Invalid or corrupted data` for a wrong key, modified data or an invalid format
  */
-function decrypt(cipherText, keyHex) {
+export function decrypt(cipherText: string, keyHex: string): string {
   if (!isValidString(cipherText)) {
     throw new Error('Cipher text must be a non-empty string');
   }
@@ -191,17 +190,17 @@ function decrypt(cipherText, keyHex) {
   }
 
   const keyBuffer = parseKey(keyHex);
-  let iv, authTag, encryptedData;
+  let iv: Buffer | undefined, authTag: Buffer | undefined, encryptedData: Buffer | undefined;
 
   try {
     let encryptedPayload = cipherText.trim();
 
     if (encryptedPayload.startsWith('v1|')) {
       const metaParts = encryptedPayload.split('|');
-      if (metaParts.length !== 4 || !/^\d+$/.test(metaParts[1])) {
+      if (metaParts.length !== 4 || !/^\d+$/.test(metaParts[1]!)) {
         throw new Error(DECRYPT_ERROR);
       }
-      const [, , expectedChecksum, payload] = metaParts;
+      const [, , expectedChecksum, payload] = metaParts as [string, string, string, string];
       const actualChecksum = crypto.createHash('sha256').update(payload).digest('hex');
       if (actualChecksum !== expectedChecksum.toLowerCase()) {
         throw new Error(DECRYPT_ERROR);
@@ -214,9 +213,10 @@ function decrypt(cipherText, keyHex) {
       throw new Error(DECRYPT_ERROR);
     }
 
-    iv = decodeHex(parts[0]);
-    authTag = decodeHex(parts[1]);
-    encryptedData = decodeHex(parts[2]);
+    // Exactly three parts (checked above)
+    iv = decodeHex(parts[0]!);
+    authTag = decodeHex(parts[1]!);
+    encryptedData = decodeHex(parts[2]!);
 
     if (iv.length !== IV_LENGTH || authTag.length !== AUTH_TAG_LENGTH) {
       throw new Error(DECRYPT_ERROR);
@@ -243,12 +243,15 @@ function decrypt(cipherText, keyHex) {
   }
 }
 
-module.exports = {
+/**
+ * Every export as one object, so `import crypto from '@oxog/env-lock/src/crypto'`
+ * keeps working as it did when the package was CommonJS.
+ */
+const cryptoModule = {
   generateKey,
   encrypt,
   decrypt,
   clearRateLimit,
-  // Export constants for testing/documentation purposes
   ALGORITHM,
   KEY_LENGTH,
   IV_LENGTH,
@@ -256,4 +259,6 @@ module.exports = {
   MAX_INPUT_SIZE,
   RATE_LIMIT_WINDOW,
   MAX_FAILED_ATTEMPTS
-};
+} as const;
+
+export default cryptoModule;

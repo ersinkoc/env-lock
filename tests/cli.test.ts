@@ -1,21 +1,27 @@
 /**
- * Integration tests for the CLI (bin/cli.js).
+ * Integration tests for the CLI (src/cli.ts, run through tsx).
  *
  * Every test runs the real CLI in a child process inside its own temporary
  * working directory and asserts the exit status plus the exact stream
  * (stdout/stderr) the output must appear on.
  */
 
-const { describe, it, beforeEach, afterEach } = require('node:test');
-const assert = require('node:assert');
-const { spawnSync } = require('node:child_process');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const crypto = require('../src/crypto.js');
-const { version } = require('../package.json');
+import { describe, it, beforeEach, afterEach } from 'vitest';
+import assert from 'node:assert';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as crypto from '../src/crypto';
+import { version } from '../package.json';
 
-const CLI_PATH = path.join(__dirname, '..', 'bin', 'cli.js');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CLI_PATH = path.join(__dirname, '..', 'src', 'cli.ts');
+// Absolute, because the CLI runs in temporary working directories
+const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 const ENOSPC_PRELOAD = path.join(__dirname, 'fixtures', 'enospc-preload.cjs');
 
 /**
@@ -24,12 +30,15 @@ const ENOSPC_PRELOAD = path.join(__dirname, 'fixtures', 'enospc-preload.cjs');
  * @param {string[]} args
  * @param {{ cwd?: string, env?: Record<string, string>, nodeArgs?: string[], input?: string }} [options]
  */
-function run(args, { cwd, env = {}, nodeArgs = [], input } = {}) {
+function run(
+  args: string[],
+  { cwd, env = {}, nodeArgs = [], input }: { cwd?: string; env?: Record<string, string>; nodeArgs?: string[]; input?: string } = {}
+): { status: number | null; stdout: string; stderr: string } {
   const childEnv = { ...process.env };
   delete childEnv.OXOG_ENV_KEY;
   delete childEnv.NO_COLOR;
   Object.assign(childEnv, env);
-  const result = spawnSync(process.execPath, [...nodeArgs, CLI_PATH, ...args], {
+  const result = spawnSync(process.execPath, [...nodeArgs, '--import', TSX_LOADER, CLI_PATH, ...args], {
     cwd,
     env: childEnv,
     encoding: 'utf8',
@@ -38,7 +47,7 @@ function run(args, { cwd, env = {}, nodeArgs = [], input } = {}) {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-function makeTempDir() {
+function makeTempDir(): string {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'env-lock-cli-')));
 }
 
@@ -92,7 +101,7 @@ describe('CLI - Generate Key Command', () => {
 });
 
 describe('CLI - Encrypt Command', () => {
-  let dir;
+  let dir: string;
 
   beforeEach(() => {
     dir = makeTempDir();
@@ -108,7 +117,7 @@ describe('CLI - Encrypt Command', () => {
     assert.strictEqual(result.status, 0, result.stderr);
     assert.ok(result.stdout.includes('Encrypted'));
     assert.ok(result.stdout.includes('Generated a new key'));
-    const key = result.stdout.match(/^OXOG_ENV_KEY=([0-9a-f]{64})$/m)[1];
+    const key = result.stdout.match(/^OXOG_ENV_KEY=([0-9a-f]{64})$/m)![1]!;
     const lock = fs.readFileSync(path.join(dir, '.env.lock'), 'utf8');
     assert.strictEqual(crypto.decrypt(lock, key), 'TEST_VAR1=value1\nTEST_VAR2=value2');
   });
@@ -118,8 +127,8 @@ describe('CLI - Encrypt Command', () => {
     run(['encrypt', '--key', key], { cwd: dir });
     const parts = fs.readFileSync(path.join(dir, '.env.lock'), 'utf8').split(':');
     assert.strictEqual(parts.length, 3);
-    assert.match(parts[0], /^[0-9a-f]{24}$/);
-    assert.match(parts[1], /^[0-9a-f]{32}$/);
+    assert.match(parts[0]!, /^[0-9a-f]{24}$/);
+    assert.match(parts[1]!, /^[0-9a-f]{32}$/);
   });
 
   it('uses the provided key (--key and -k) and does not print it', () => {
@@ -190,9 +199,9 @@ describe('CLI - Encrypt Command', () => {
 });
 
 describe('CLI - Overwrite protection', () => {
-  let dir;
-  let key;
-  let original;
+  let dir: string;
+  let key: string;
+  let original: string;
 
   beforeEach(() => {
     dir = makeTempDir();
@@ -255,7 +264,7 @@ describe('CLI - Overwrite protection', () => {
 });
 
 describe('CLI - Atomic writes', () => {
-  let dir;
+  let dir: string;
 
   beforeEach(() => {
     dir = makeTempDir();
@@ -310,8 +319,8 @@ describe('CLI - Atomic writes', () => {
 });
 
 describe('CLI - Decrypt Command', () => {
-  let dir;
-  let key;
+  let dir: string;
+  let key: string;
   const content = 'DECRYPT_TEST=success\nANOTHER_VAR=value';
 
   beforeEach(() => {
@@ -327,7 +336,7 @@ describe('CLI - Decrypt Command', () => {
   it('prints exactly the plaintext on stdout (--key, -k, OXOG_ENV_KEY, --key-file)', () => {
     fs.writeFileSync(path.join(dir, 'key.txt'), `${key}\n`);
     /** @type {Array<[string[], Record<string, string>]>} */
-    const variants = [
+    const variants: Array<[string[], Record<string, string>]> = [
       [['decrypt', '--key', key], {}],
       [['decrypt', '-k', key], {}],
       [['decrypt'], { OXOG_ENV_KEY: key }],
@@ -350,7 +359,7 @@ describe('CLI - Decrypt Command', () => {
 
   it('decrypts v1 envelopes written by 1.1.0 development builds', () => {
     const payload = crypto.encrypt(content, key);
-    const checksum = require('node:crypto').createHash('sha256').update(payload).digest('hex');
+    const checksum = createHash('sha256').update(payload).digest('hex');
     fs.writeFileSync(path.join(dir, '.env.lock'), `v1|1763700000000|${checksum}|${payload}\n`);
     const result = run(['decrypt', '-k', key], { cwd: dir });
     assert.strictEqual(result.status, 0, result.stderr);
@@ -428,7 +437,7 @@ describe('CLI - Encrypt/Decrypt Round Trip', () => {
 });
 
 describe('CLI - Error Cases', () => {
-  let dir;
+  let dir: string;
 
   beforeEach(() => {
     dir = makeTempDir();
@@ -489,7 +498,7 @@ describe('CLI - Error Cases', () => {
 });
 
 describe('CLI - Symlink Security Tests', () => {
-  let dir;
+  let dir: string;
 
   beforeEach(() => {
     dir = makeTempDir();

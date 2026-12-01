@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The package is now built from TypeScript with tsup and is `"type": "module"`.
+  It ships `dist/` instead of the plain `src/*.js` files: ESM (`.js`, `.d.ts`)
+  and CommonJS (`.cjs`, `.d.cts`) for the main entry and for the 1.x deep
+  imports `@oxog/env-lock/src/index`, `/src/crypto` and `/src/parser` (with or
+  without `.js`), which keep working with `import` and `require()` and export
+  the same names and the same function instances as the main entry.
+- `main` is now `./dist/index.cjs`, `module` `./dist/index.js` and `types`
+  `./dist/index.d.cts`; every `exports` entry has its own ESM and CommonJS types,
+  and `typesVersions` gives the deep imports types under `moduleResolution: "node"`
+  (in 1.2.0 they had none).
+- `require()` of an entry now also returns a `default` property (the same object
+  `import envLock from '@oxog/env-lock'` gives), plus `__esModule: true`.
+- `engines.node` is now `>=18` (was `>=16.0.0`; Node 16 is end-of-life and no
+  longer tested).
+- `"sideEffects": false` is declared, so bundlers can drop unused exports.
+- The `env-lock` command is unchanged; `bin/cli.js` now loads the bundled
+  `dist/cli.js`.
+
+### Internal
+- Tooling: adopted oxog-standard (managed CI and Trusted Publishing release
+  workflow, ESLint 10 with typescript-eslint recommended-type-checked,
+  packed-archive checks with publint and Are The Types Wrong, consumer type
+  fixtures for ESM and CommonJS).
+- Tests run on vitest 4 instead of `node:test` + c8; coverage thresholds are
+  raised to 98% lines/statements, 95% branches, 100% functions for the library
+  modules (the CLI is tested end to end in child processes, which v8 coverage
+  of the test process cannot measure). New tests cover the non-silent warnings
+  of `config()` and `configAsync()`.
+- The CommonJS examples were renamed to `.cjs`.
+
 ## [1.2.0] - 2026-11-30
 
 This release includes everything from 1.1.0, which was never published to npm

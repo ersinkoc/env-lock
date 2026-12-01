@@ -1,17 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "rootDir": "."
-  },
-  "include": [
-    "src/**/*.js",
-    "src/**/*.d.ts",
-    "bin/**/*.js",
-    "test/**/*.js",
-    "test/**/*.cjs",
-    "test/**/*.ts"
-  ],
-  "exclude": [
-    "test/package"
-  ]
+  "include": ["src", "tests", "vitest.config.ts", "tsup.config.ts"],
+  // Consumer smoke tests import the installed package; check-package.mjs runs them
+  "exclude": ["tests/package"]
 }
