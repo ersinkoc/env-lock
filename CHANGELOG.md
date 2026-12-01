@@ -242,8 +242,3 @@ This release focuses on comprehensive security improvements, fixing 7 CRITICAL a
 - **v1.1.0** (2025-11-21) - Security Hardening Release
 - **v1.0.0** (2024-XX-XX) - Initial Release
 
----
-
-For detailed security information, see:
-- [REVIEW.md](./REVIEW.md) - Security code review
-- [SECURITY_FIXES.md](./SECURITY_FIXES.md) - Detailed fix documentation

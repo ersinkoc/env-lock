@@ -208,8 +208,6 @@ We recognize and thank security researchers who responsibly disclose vulnerabili
 
 ## 📚 Additional Resources
 
-- [SECURITY_FIXES.md](./SECURITY_FIXES.md) - Detailed security fix documentation
-- [REVIEW.md](./REVIEW.md) - Comprehensive security code review
 - [CHANGELOG.md](./CHANGELOG.md) - Version history and security updates
 - [API.md](./docs/API.md) - Secure API usage guidelines
 
