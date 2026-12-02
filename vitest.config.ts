@@ -8,8 +8,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      // The CLI runs in child processes (tests/cli.test.ts checks exit codes and
-      // streams of the real program), which v8 coverage of the test process cannot see.
+      // src/cli.ts is only the executable shim (process.exitCode = runCli(argv)); the CLI
+      // itself (src/cli-run.ts) is covered in-process by tests/cli-run.test.ts, and the
+      // real program runs in child processes in tests/cli.test.ts.
       exclude: ['src/cli.ts'],
       reporter: ['text', 'text-summary'],
       // Enforced by `npm run test:coverage`; at or above the 1.2.0 c8 thresholds (96/100/91/96).

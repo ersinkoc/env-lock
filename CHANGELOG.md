@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The CLI rejected file names that start with two dots, such as `..env` or
+  `config/..env.lock`, as "Path traversal detected". Only real `..` path segments
+  are rejected now; paths outside the working directory are still refused.
+
+### Internal
+- The CLI logic moved to `src/cli-run.ts` (`runCli(args)` returns the exit status);
+  `src/cli.ts` only sets `process.exitCode`. The CLI is now covered in-process by
+  `tests/cli-run.test.ts` and counts towards the coverage thresholds.
+
 ## [1.3.1] - 2026-12-02
 
 ### Fixed
