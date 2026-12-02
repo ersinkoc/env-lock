@@ -329,8 +329,13 @@ docker run -e OXOG_ENV_KEY=prod_key_here myapp
 # Encrypt different environment files
 env-lock encrypt --input .env.development --output .env.development.lock
 env-lock encrypt --input .env.production --output .env.production.lock
+```
 
-# Load appropriate file at runtime
+Load the file of the current environment at runtime:
+
+```javascript
+const envLock = require('@oxog/env-lock');
+
 envLock.config({ path: `.env.${process.env.NODE_ENV}.lock` });
 ```
 
@@ -394,7 +399,7 @@ CMD ["node", "index.js"]
 
 ### Q: What if OXOG_ENV_KEY is not set?
 
-**A:** The library will skip decryption silently and log a warning. Your app will continue to run with existing environment variables.
+**A:** `config()` skips decryption, logs a warning (unless `silent: true`) and returns `{}`. Your app will continue to run with existing environment variables.
 
 ## Security Considerations
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+- Every README example is tested: `tests/readme/readme-examples.test.ts` runs each block
+  verbatim against the sources in a temporary directory and fails when a README block
+  changes without it.
+- The Multi-Environment Setup example put the `envLock.config()` call inside a shell
+  block; it is now a JavaScript block of its own, with the `require()` it needs.
+- FAQ: when `OXOG_ENV_KEY` is not set, `config()` logs a warning unless `silent: true`
+  and returns `{}` (the answer said it skipped "silently" and logged a warning).
+
 ## [1.3.2] - 2026-12-02
 
 ### Fixed
