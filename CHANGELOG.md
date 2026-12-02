@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+
 ### Changed
 - The package is now built from TypeScript with tsup and is `"type": "module"`.
   It ships `dist/` instead of the plain `src/*.js` files: ESM (`.js`, `.d.ts`)
