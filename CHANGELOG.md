@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-02
+
 ### Fixed
 - `decrypt()` (and therefore `config()` and `env-lock decrypt`) rejected the lock
   produced by `encrypt()` for plaintexts within about 29 bytes of the 10 MB
