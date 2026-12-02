@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-02
+
 ### Fixed
 - The CLI rejected file names that start with two dots, such as `..env` or
   `config/..env.lock`, as "Path traversal detected". Only real `..` path segments
