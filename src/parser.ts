@@ -107,7 +107,10 @@ export function parse(content: string): Record<string, string> {
     }
 
     // Extract key (dropping a shell-style `export ` prefix) and value
-    const key = line.substring(0, equalIndex).trim().replace(/^export\s+/, '');
+    const key = line
+      .substring(0, equalIndex)
+      .trim()
+      .replace(/^export\s+/, '');
     let value = line.substring(equalIndex + 1).trim();
 
     // Skip if key is empty
@@ -139,7 +142,11 @@ export function parse(content: string): Record<string, string> {
         const j = findClosingLine(i + 1);
         if (j !== -1) {
           const closingLine = lines[j]!;
-          const multilineLines = [rest, ...lines.slice(i + 1, j), closingLine.substring(0, findClosingQuote(closingLine, '"'))];
+          const multilineLines = [
+            rest,
+            ...lines.slice(i + 1, j),
+            closingLine.substring(0, findClosingQuote(closingLine, '"')),
+          ];
           value = unescapeValue(multilineLines.join('\n'));
           i = j;
         } else if (rest.length > 0 && rest.endsWith('"')) {
@@ -235,7 +242,7 @@ export function stringify(obj: Record<string, unknown>): string {
  */
 const parser = {
   parse,
-  stringify
+  stringify,
 } as const;
 
 export default parser;

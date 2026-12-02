@@ -20,7 +20,7 @@ describe('parser.js - Basic Parsing', () => {
     assert.deepStrictEqual(result, {
       KEY1: 'value1',
       KEY2: 'value2',
-      KEY3: 'value3'
+      KEY3: 'value3',
     });
   });
 
@@ -35,7 +35,7 @@ describe('parser.js - Basic Parsing', () => {
     const result = parser.parse(content);
     assert.deepStrictEqual(result, {
       KEY1: 'value1',
-      KEY2: 'value2'
+      KEY2: 'value2',
     });
   });
 
@@ -129,7 +129,7 @@ describe('parser.js - Quoted Values', () => {
     const result = parser.parse(content);
     assert.deepStrictEqual(result, {
       KEY1: "it's quoted",
-      KEY2: 'say "hello"'
+      KEY2: 'say "hello"',
     });
   });
 });
@@ -204,10 +204,7 @@ describe('parser.js - Multiline Values', () => {
     // BUG-003: Unclosed quotes now throw error instead of consuming entire file
     const content = 'KEY="unclosed value\nmore lines';
 
-    assert.throws(
-      () => parser.parse(content),
-      /Unclosed double quote for key "KEY"/
-    );
+    assert.throws(() => parser.parse(content), /Unclosed double quote for key "KEY"/);
   });
 });
 
@@ -264,7 +261,7 @@ describe('parser.js - Edge Cases', () => {
     const content = 'DATABASE_URL=postgresql://user:pass@localhost:5432/db';
     const result = parser.parse(content);
     assert.deepStrictEqual(result, {
-      DATABASE_URL: 'postgresql://user:pass@localhost:5432/db'
+      DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
     });
   });
 
@@ -422,7 +419,7 @@ describe('parser.js - Round Trip (Parse -> Stringify -> Parse)', () => {
       KEY2: 'value with spaces',
       KEY3: 'line1\nline2',
       KEY4: 'special "chars"',
-      KEY5: 'path\\to\\file'
+      KEY5: 'path\\to\\file',
     };
 
     const stringified = parser.stringify(original);
@@ -454,13 +451,19 @@ describe('parser.js - dotenv compatibility regressions', () => {
   it('ends a double-quoted value at the quote when followed by an inline comment', () => {
     // Regression: the closing quote was only recognised at the very end of the
     // line, so `KEY="a" # note` swallowed every following line (or threw at EOF).
-    assert.deepStrictEqual(parser.parse('KEY="a" # comment\nNEXT=b\nLAST="x"'), { KEY: 'a', NEXT: 'b', LAST: 'x' });
+    assert.deepStrictEqual(parser.parse('KEY="a" # comment\nNEXT=b\nLAST="x"'), {
+      KEY: 'a',
+      NEXT: 'b',
+      LAST: 'x',
+    });
     assert.deepStrictEqual(parser.parse('KEY="a b"   # comment with "quotes"'), { KEY: 'a b' });
     assert.deepStrictEqual(parser.parse('KEY="a"#tight'), { KEY: 'a' });
   });
 
   it('strips single quotes when followed by an inline comment', () => {
-    assert.deepStrictEqual(parser.parse("KEY='a # not a comment' # comment"), { KEY: 'a # not a comment' });
+    assert.deepStrictEqual(parser.parse("KEY='a # not a comment' # comment"), {
+      KEY: 'a # not a comment',
+    });
   });
 
   it('keeps quotes inside quoted values', () => {
@@ -470,15 +473,25 @@ describe('parser.js - dotenv compatibility regressions', () => {
   });
 
   it('supports the `export` prefix', () => {
-    assert.deepStrictEqual(parser.parse('export KEY=v\nexport\tOTHER="w"\nexport=literal'), { KEY: 'v', OTHER: 'w', export: 'literal' });
+    assert.deepStrictEqual(parser.parse('export KEY=v\nexport\tOTHER="w"\nexport=literal'), {
+      KEY: 'v',
+      OTHER: 'w',
+      export: 'literal',
+    });
   });
 
   it('handles CRLF line endings, including inside multiline values', () => {
-    assert.deepStrictEqual(parser.parse('KEY="l1\r\nl2\r\nl3"\r\nB=2\r\n'), { KEY: 'l1\nl2\nl3', B: '2' });
+    assert.deepStrictEqual(parser.parse('KEY="l1\r\nl2\r\nl3"\r\nB=2\r\n'), {
+      KEY: 'l1\nl2\nl3',
+      B: '2',
+    });
   });
 
   it('does not end a multiline value at an escaped quote', () => {
-    assert.deepStrictEqual(parser.parse('KEY="say \\"\nhi\\" there"\nB=2'), { KEY: 'say "\nhi" there', B: '2' });
+    assert.deepStrictEqual(parser.parse('KEY="say \\"\nhi\\" there"\nB=2'), {
+      KEY: 'say "\nhi" there',
+      B: '2',
+    });
   });
 
   it('closes a multiline value at a quote followed by a comment', () => {
@@ -507,7 +520,7 @@ describe('parser.js - dotenv compatibility regressions', () => {
     const inputs = [
       'K="' + '" x'.repeat(200000) + '"',
       'A="x\\"\n'.repeat(50000),
-      'K="' + ' '.repeat(500000) + 'x"'
+      'K="' + ' '.repeat(500000) + 'x"',
     ];
     for (const input of inputs) {
       const start = process.hrtime.bigint();

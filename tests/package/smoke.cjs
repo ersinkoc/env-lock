@@ -14,7 +14,10 @@ const key = envLock.generateKey();
 const lock = envLock.encrypt('SMOKE_A=1\nexport SMOKE_B="two" # comment', key);
 assert.match(lock, /^[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/);
 assert.deepStrictEqual(envLock.parse(envLock.decrypt(lock, key)), { SMOKE_A: '1', SMOKE_B: 'two' });
-assert.throws(() => envLock.decrypt(lock.slice(0, -1) + (lock.endsWith('0') ? '1' : '0'), key), /Decryption failed/);
+assert.throws(
+  () => envLock.decrypt(lock.slice(0, -1) + (lock.endsWith('0') ? '1' : '0'), key),
+  /Decryption failed/
+);
 
 // config() loads a lock file into process.env
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-lock-smoke-'));
@@ -25,14 +28,22 @@ try {
   assert.strictEqual(process.env.SMOKE_B, 'two');
 
   // 1.0.0-style deep imports keep working
-  assert.strictEqual(require('@oxog/env-lock/src/crypto').decrypt(lock, key), require('@oxog/env-lock/src/crypto.js').decrypt(lock, key));
+  assert.strictEqual(
+    require('@oxog/env-lock/src/crypto').decrypt(lock, key),
+    require('@oxog/env-lock/src/crypto.js').decrypt(lock, key)
+  );
   assert.strictEqual(typeof require('@oxog/env-lock/src/parser').parse, 'function');
   // ...and share the main entry's function instances, as the 1.x CommonJS modules did
   assert.strictEqual(require('@oxog/env-lock/src/crypto').encrypt, envLock.encrypt);
   assert.strictEqual(require('@oxog/env-lock/src/parser.js').parse, envLock.parse);
 
   // Installed bin
-  const bin = path.join(process.cwd(), 'node_modules', '.bin', process.platform === 'win32' ? 'env-lock.cmd' : 'env-lock');
+  const bin = path.join(
+    process.cwd(),
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'env-lock.cmd' : 'env-lock'
+  );
   const opts = { encoding: 'utf8', cwd: dir, shell: process.platform === 'win32' };
   assert.strictEqual(execFileSync(bin, ['--version'], opts).trim(), version);
   assert.match(execFileSync(bin, ['--help'], opts), /USAGE/);

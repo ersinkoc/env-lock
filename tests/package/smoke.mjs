@@ -1,6 +1,15 @@
 // Runs against the installed npm archive (see scripts/check-package.mjs).
 import assert from 'node:assert';
-import envLock, { config, configAsync, decrypt, encrypt, generateKey, parse, stringify, ALGORITHM } from '@oxog/env-lock';
+import envLock, {
+  config,
+  configAsync,
+  decrypt,
+  encrypt,
+  generateKey,
+  parse,
+  stringify,
+  ALGORITHM,
+} from '@oxog/env-lock';
 
 assert.strictEqual(typeof config, 'function');
 assert.strictEqual(typeof configAsync, 'function');

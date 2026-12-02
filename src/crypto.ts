@@ -86,8 +86,8 @@ function parseKey(keyHex: string): Buffer {
   if (!KEY_PATTERN.test(normalized)) {
     throw new Error(
       `Key must be ${KEY_LENGTH} bytes (${KEY_LENGTH * 2} hex characters), ` +
-      `got ${normalized.length} characters` +
-      (/^[0-9a-fA-F]*$/.test(normalized) ? '' : ' including non-hex characters')
+        `got ${normalized.length} characters` +
+        (/^[0-9a-fA-F]*$/.test(normalized) ? '' : ' including non-hex characters')
     );
   }
   return Buffer.from(normalized, 'hex');
@@ -140,7 +140,9 @@ export function encrypt(text: string, keyHex: string): string {
 
   const textSize = Buffer.byteLength(text, 'utf8');
   if (textSize > MAX_INPUT_SIZE) {
-    throw new Error(`Input too large: maximum size is ${MAX_INPUT_SIZE} bytes (${(MAX_INPUT_SIZE / 1024 / 1024).toFixed(1)}MB), got ${textSize} bytes`);
+    throw new Error(
+      `Input too large: maximum size is ${MAX_INPUT_SIZE} bytes (${(MAX_INPUT_SIZE / 1024 / 1024).toFixed(1)}MB), got ${textSize} bytes`
+    );
   }
 
   if (!isValidString(keyHex)) {
@@ -154,7 +156,9 @@ export function encrypt(text: string, keyHex: string): string {
   try {
     // Fresh random IV for every encryption: never reuse an IV with the same key.
     iv = crypto.randomBytes(IV_LENGTH);
-    const cipher = crypto.createCipheriv(ALGORITHM, keyBuffer, iv, { authTagLength: AUTH_TAG_LENGTH });
+    const cipher = crypto.createCipheriv(ALGORITHM, keyBuffer, iv, {
+      authTagLength: AUTH_TAG_LENGTH,
+    });
 
     let encrypted = cipher.update(text, 'utf8', 'hex');
     encrypted += cipher.final('hex');
@@ -188,8 +192,11 @@ export function decrypt(cipherText: string, keyHex: string): string {
   }
 
   const cipherSize = Buffer.byteLength(cipherText, 'utf8');
-  if (cipherSize > MAX_CIPHER_TEXT_SIZE) { // Encrypted data is larger due to hex encoding
-    throw new Error(`Input too large: maximum size is ${MAX_CIPHER_TEXT_SIZE} bytes, got ${cipherSize} bytes`);
+  if (cipherSize > MAX_CIPHER_TEXT_SIZE) {
+    // Encrypted data is larger due to hex encoding
+    throw new Error(
+      `Input too large: maximum size is ${MAX_CIPHER_TEXT_SIZE} bytes, got ${cipherSize} bytes`
+    );
   }
 
   if (!isValidString(keyHex)) {
@@ -229,7 +236,9 @@ export function decrypt(cipherText: string, keyHex: string): string {
       throw new Error(DECRYPT_ERROR);
     }
 
-    const decipher = crypto.createDecipheriv(ALGORITHM, keyBuffer, iv, { authTagLength: AUTH_TAG_LENGTH });
+    const decipher = crypto.createDecipheriv(ALGORITHM, keyBuffer, iv, {
+      authTagLength: AUTH_TAG_LENGTH,
+    });
     decipher.setAuthTag(authTag);
 
     // final() throws when the authentication tag does not match (constant-time
@@ -265,7 +274,7 @@ const cryptoModule = {
   AUTH_TAG_LENGTH,
   MAX_INPUT_SIZE,
   RATE_LIMIT_WINDOW,
-  MAX_FAILED_ATTEMPTS
+  MAX_FAILED_ATTEMPTS,
 } as const;
 
 export default cryptoModule;

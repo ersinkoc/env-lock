@@ -102,25 +102,17 @@ describe('crypto.js - Encryption', () => {
   it('should throw error for invalid key length', () => {
     const plaintext = 'Test';
     const shortKey = '123456';
-    assert.throws(
-      () => crypto.encrypt(plaintext, shortKey),
-      /Key must be 32 bytes/
-    );
+    assert.throws(() => crypto.encrypt(plaintext, shortKey), /Key must be 32 bytes/);
   });
 
   it('should throw error for non-hex key', () => {
     const plaintext = 'Test';
     const invalidKey = 'z'.repeat(64);
-    assert.throws(
-      () => crypto.encrypt(plaintext, invalidKey)
-    );
+    assert.throws(() => crypto.encrypt(plaintext, invalidKey));
   });
 
   it('should throw error for null text', () => {
-    assert.throws(
-      () => crypto.encrypt(null as any, validKey),
-      /Text to encrypt must be a string/
-    );
+    assert.throws(() => crypto.encrypt(null as any, validKey), /Text to encrypt must be a string/);
   });
 
   it('should throw error for undefined text', () => {
@@ -209,30 +201,21 @@ describe('crypto.js - Decryption', () => {
     const parts = encrypted.split(':');
     parts[2] = flipFirstByte(parts[2]!); // Tamper with encrypted data
     const tampered = parts.join(':');
-    assert.throws(
-      () => crypto.decrypt(tampered, validKey),
-      /Decryption failed/
-    );
+    assert.throws(() => crypto.decrypt(tampered, validKey), /Decryption failed/);
   });
 
   it('should throw error for tampered auth tag', () => {
     const parts = encrypted.split(':');
     parts[1] = flipFirstByte(parts[1]!); // Tamper with auth tag
     const tampered = parts.join(':');
-    assert.throws(
-      () => crypto.decrypt(tampered, validKey),
-      /Decryption failed/
-    );
+    assert.throws(() => crypto.decrypt(tampered, validKey), /Decryption failed/);
   });
 
   it('should throw error for tampered IV', () => {
     const parts = encrypted.split(':');
     parts[0] = flipFirstByte(parts[0]!); // Tamper with IV
     const tampered = parts.join(':');
-    assert.throws(
-      () => crypto.decrypt(tampered, validKey),
-      /Decryption failed/
-    );
+    assert.throws(() => crypto.decrypt(tampered, validKey), /Decryption failed/);
   });
 
   it('should throw error for invalid format (missing parts)', () => {
@@ -250,10 +233,7 @@ describe('crypto.js - Decryption', () => {
   });
 
   it('should throw error for empty cipher text', () => {
-    assert.throws(
-      () => crypto.decrypt('', validKey),
-      /Cipher text must be a non-empty string/
-    );
+    assert.throws(() => crypto.decrypt('', validKey), /Cipher text must be a non-empty string/);
   });
 
   it('should throw error for null cipher text', () => {
@@ -271,10 +251,7 @@ describe('crypto.js - Decryption', () => {
   });
 
   it('should throw error for invalid key length', () => {
-    assert.throws(
-      () => crypto.decrypt(encrypted, '123'),
-      /Key must be 32 bytes/
-    );
+    assert.throws(() => crypto.decrypt(encrypted, '123'), /Key must be 32 bytes/);
   });
 
   it('should throw error for null key', () => {
@@ -298,10 +275,7 @@ describe('crypto.js - Decryption', () => {
     const parts = encrypted.split(':');
     parts[1] = 'ff'; // Invalid auth tag
     const invalid = parts.join(':');
-    assert.throws(
-      () => crypto.decrypt(invalid, validKey),
-      /Decryption failed/
-    );
+    assert.throws(() => crypto.decrypt(invalid, validKey), /Decryption failed/);
   });
 });
 
@@ -402,10 +376,7 @@ describe('crypto.js - Input Size Validation', () => {
   it('should reject encryption input larger than 10MB', () => {
     // Create a string larger than 10MB (10 * 1024 * 1024 bytes)
     const largeInput = 'a'.repeat(10 * 1024 * 1024 + 1);
-    assert.throws(
-      () => crypto.encrypt(largeInput, validKey),
-      /Input too large/
-    );
+    assert.throws(() => crypto.encrypt(largeInput, validKey), /Input too large/);
   });
 
   it('should successfully encrypt input exactly at 10MB limit', () => {
@@ -459,7 +430,10 @@ describe('crypto.js - No key-locking "rate limiter"', () => {
     const encrypted = crypto.encrypt('test data', validKey);
     const corrupted = encrypted.slice(0, -2) + (encrypted.endsWith('00') ? '11' : '00');
     for (let i = 0; i < 25; i++) {
-      assert.throws(() => crypto.decrypt(corrupted, validKey), /Decryption failed: Invalid or corrupted data/);
+      assert.throws(
+        () => crypto.decrypt(corrupted, validKey),
+        /Decryption failed: Invalid or corrupted data/
+      );
     }
     assert.strictEqual(crypto.decrypt(encrypted, validKey), 'test data');
   });
@@ -476,10 +450,21 @@ describe('crypto.js - Cryptographic properties', () => {
   const key = crypto.generateKey();
 
   it('is real AES-256-GCM: the output decrypts with node:crypto directly', () => {
-    const [ivHex, tagHex, dataHex] = crypto.encrypt('A=1', key).split(':') as [string, string, string];
-    const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', Buffer.from(key, 'hex'), Buffer.from(ivHex, 'hex'));
+    const [ivHex, tagHex, dataHex] = crypto.encrypt('A=1', key).split(':') as [
+      string,
+      string,
+      string,
+    ];
+    const decipher = nodeCrypto.createDecipheriv(
+      'aes-256-gcm',
+      Buffer.from(key, 'hex'),
+      Buffer.from(ivHex, 'hex')
+    );
     decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
-    const out = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]).toString('utf8');
+    const out = Buffer.concat([
+      decipher.update(Buffer.from(dataHex, 'hex')),
+      decipher.final(),
+    ]).toString('utf8');
     assert.strictEqual(out, 'A=1');
   });
 
@@ -503,12 +488,20 @@ describe('crypto.js - Cryptographic properties', () => {
       if (encrypted[i] === ':') continue;
       const replacement = encrypted[i] === '0' ? '1' : '0';
       const tampered = encrypted.slice(0, i) + replacement + encrypted.slice(i + 1);
-      assert.throws(() => crypto.decrypt(tampered, key), /Decryption failed: Invalid or corrupted data/, `position ${i}`);
+      assert.throws(
+        () => crypto.decrypt(tampered, key),
+        /Decryption failed: Invalid or corrupted data/,
+        `position ${i}`
+      );
     }
   });
 
   it('rejects truncated tags, truncated ciphertext, appended data and non-hex garbage', () => {
-    const [iv, tag, data] = crypto.encrypt('SECRET=value', key).split(':') as [string, string, string];
+    const [iv, tag, data] = crypto.encrypt('SECRET=value', key).split(':') as [
+      string,
+      string,
+      string,
+    ];
     const variants = [
       `${iv}:${tag.slice(0, 24)}:${data}`, // 12-byte tag (GCM tag truncation)
       `${iv}:${tag.slice(0, 8)}:${data}`, // 4-byte tag
@@ -518,10 +511,14 @@ describe('crypto.js - Cryptographic properties', () => {
       `${iv}zz:${tag}:${data}`,
       `${iv}:${tag}:${data}0`, // odd-length hex
       `${iv}:${tag}:`,
-      `${iv}:${tag}`
+      `${iv}:${tag}`,
     ];
     for (const v of variants) {
-      assert.throws(() => crypto.decrypt(v, key), /Decryption failed: Invalid or corrupted data/, v);
+      assert.throws(
+        () => crypto.decrypt(v, key),
+        /Decryption failed: Invalid or corrupted data/,
+        v
+      );
     }
   });
 
@@ -539,7 +536,10 @@ describe('crypto.js - Cryptographic properties', () => {
     // Regression: Buffer.from(hex) stops at the first non-hex character, so
     // `${key}-garbage` used to be accepted as the same key.
     const encrypted = crypto.encrypt('A=1', key);
-    assert.throws(() => crypto.decrypt(encrypted, `${key}-not-hex-garbage`), /Key must be 32 bytes/);
+    assert.throws(
+      () => crypto.decrypt(encrypted, `${key}-not-hex-garbage`),
+      /Key must be 32 bytes/
+    );
     assert.throws(() => crypto.encrypt('A=1', `${key}zz`), /Key must be 32 bytes/);
     assert.throws(() => crypto.encrypt('A=1', `${key.slice(0, 63)}g`), /non-hex/);
     assert.throws(() => crypto.encrypt('A=1', `${key}a`), /Key must be 32 bytes/); // odd length

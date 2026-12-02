@@ -175,7 +175,11 @@ describe('runCli - encrypt', () => {
     write('cfg/..env', 'NESTED=1');
     assert.strictEqual(cli('encrypt', '-k', key, '-i', '..env', '-o', '..env.lock'), 0, stderr);
     assert.strictEqual(crypto.decrypt(read('..env.lock'), key), 'DOTS=1');
-    assert.strictEqual(cli('encrypt', '-k', key, '--input=cfg/..env', '--output', 'cfg/..env.lock'), 0, stderr);
+    assert.strictEqual(
+      cli('encrypt', '-k', key, '--input=cfg/..env', '--output', 'cfg/..env.lock'),
+      0,
+      stderr
+    );
     assert.strictEqual(cli('decrypt', '-k', key, '-i', 'cfg/..env.lock'), 0, stderr);
     assert.strictEqual(stdout.trim().split('\n').pop(), 'NESTED=1');
   });
@@ -251,7 +255,10 @@ describe('runCli - encrypt', () => {
     write('key.txt', crypto.generateKey());
     for (const [args, message] of [
       [['encrypt', '-k', 'abc'], /Invalid key format/],
-      [['encrypt', '-k', crypto.generateKey(), '--key-file', 'key.txt'], /either --key or --key-file/],
+      [
+        ['encrypt', '-k', crypto.generateKey(), '--key-file', 'key.txt'],
+        /either --key or --key-file/,
+      ],
       [['encrypt', '--key-file', 'missing.txt'], /Failed to read key file \(ENOENT\)/],
     ] as const) {
       stderr = '';

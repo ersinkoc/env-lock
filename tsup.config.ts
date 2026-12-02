@@ -4,7 +4,11 @@ export default defineConfig([
   {
     // The library in dist/src/, so the 1.x deep-import patterns (`@oxog/env-lock/src/*`)
     // map onto the built modules (index, crypto, parser) and nothing else.
-    entry: { 'src/index': 'src/index.ts', 'src/crypto': 'src/crypto.ts', 'src/parser': 'src/parser.ts' },
+    entry: {
+      'src/index': 'src/index.ts',
+      'src/crypto': 'src/crypto.ts',
+      'src/parser': 'src/parser.ts',
+    },
     format: ['esm', 'cjs'],
     dts: true,
     clean: true,

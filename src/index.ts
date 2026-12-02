@@ -18,7 +18,7 @@ import {
   KEY_LENGTH,
   IV_LENGTH,
   AUTH_TAG_LENGTH,
-  MAX_INPUT_SIZE
+  MAX_INPUT_SIZE,
 } from './crypto';
 import { parse, stringify } from './parser';
 
@@ -26,11 +26,11 @@ import { parse, stringify } from './parser';
 // BUG-002 fix: Removed NODE_DEBUG, NODE_PATH (legitimate Node.js vars)
 // and JavaScript keywords (eval, require, module, exports) which are harmless as env var names
 const DANGEROUS_KEYS = new Set([
-  '__proto__',          // Prototype pollution
-  'constructor',        // Prototype pollution
-  'prototype',          // Prototype pollution
-  'NODE_OPTIONS',       // Can inject --require for arbitrary code execution
-  'NODE_REPL_HISTORY'   // Can redirect REPL history to attacker-controlled file
+  '__proto__', // Prototype pollution
+  'constructor', // Prototype pollution
+  'prototype', // Prototype pollution
+  'NODE_OPTIONS', // Can inject --require for arbitrary code execution
+  'NODE_REPL_HISTORY', // Can redirect REPL history to attacker-controlled file
 ]);
 
 // Maximum allowed length for environment variable keys (prevent DoS)
@@ -79,7 +79,12 @@ export interface ConfigOptions {
  * @param silent - Whether to suppress output
  * @returns Parsed environment variables
  */
-function processEnvLock(encryptedContent: string, encryptionKey: string, override: boolean, silent: boolean): Record<string, string> {
+function processEnvLock(
+  encryptedContent: string,
+  encryptionKey: string,
+  override: boolean,
+  silent: boolean
+): Record<string, string> {
   // Decrypt content
   let decryptedContent: string;
   try {
@@ -88,7 +93,7 @@ function processEnvLock(encryptedContent: string, encryptionKey: string, overrid
     if (!silent) {
       console.error(
         '[env-lock] Error: Failed to decrypt .env.lock. ' +
-        'Please verify that OXOG_ENV_KEY is correct.'
+          'Please verify that OXOG_ENV_KEY is correct.'
       );
       // Do not expose error details to prevent information disclosure
     }
@@ -154,7 +159,7 @@ export function config(options: ConfigOptions = {}): Record<string, string> {
     path: envLockPath = path.resolve(process.cwd(), '.env.lock'),
     encoding = 'utf8',
     override = false,
-    silent = false
+    silent = false,
   } = options;
 
   // Check if encryption key is available
@@ -164,7 +169,7 @@ export function config(options: ConfigOptions = {}): Record<string, string> {
     if (!silent) {
       console.warn(
         '[env-lock] Warning: OXOG_ENV_KEY environment variable is not set. ' +
-        'Skipping .env.lock decryption.'
+          'Skipping .env.lock decryption.'
       );
     }
     return {};
@@ -187,10 +192,7 @@ export function config(options: ConfigOptions = {}): Record<string, string> {
     // Handle file not found error specifically
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       if (!silent) {
-        console.warn(
-          '[env-lock] Warning: .env.lock file not found. ' +
-          'Skipping decryption.'
-        );
+        console.warn('[env-lock] Warning: .env.lock file not found. ' + 'Skipping decryption.');
       }
       return {};
     }
@@ -215,7 +217,7 @@ export async function configAsync(options: ConfigOptions = {}): Promise<Record<s
     path: envLockPath = path.resolve(process.cwd(), '.env.lock'),
     encoding = 'utf8',
     override = false,
-    silent = false
+    silent = false,
   } = options;
 
   // Check if encryption key is available
@@ -225,7 +227,7 @@ export async function configAsync(options: ConfigOptions = {}): Promise<Record<s
     if (!silent) {
       console.warn(
         '[env-lock] Warning: OXOG_ENV_KEY environment variable is not set. ' +
-        'Skipping .env.lock decryption.'
+          'Skipping .env.lock decryption.'
       );
     }
     return {};
@@ -248,10 +250,7 @@ export async function configAsync(options: ConfigOptions = {}): Promise<Record<s
     // Handle file not found error specifically
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       if (!silent) {
-        console.warn(
-          '[env-lock] Warning: .env.lock file not found. ' +
-          'Skipping decryption.'
-        );
+        console.warn('[env-lock] Warning: .env.lock file not found. ' + 'Skipping decryption.');
       }
       return {};
     }
@@ -280,7 +279,18 @@ export function loadAsync(options?: ConfigOptions): Promise<Record<string, strin
   return configAsync(options);
 }
 
-export { encrypt, decrypt, generateKey, parse, stringify, ALGORITHM, KEY_LENGTH, IV_LENGTH, AUTH_TAG_LENGTH, MAX_INPUT_SIZE };
+export {
+  encrypt,
+  decrypt,
+  generateKey,
+  parse,
+  stringify,
+  ALGORITHM,
+  KEY_LENGTH,
+  IV_LENGTH,
+  AUTH_TAG_LENGTH,
+  MAX_INPUT_SIZE,
+};
 
 /**
  * Every export as one object, so `import envLock from '@oxog/env-lock'` keeps
@@ -300,7 +310,7 @@ const envLock = {
   KEY_LENGTH,
   IV_LENGTH,
   AUTH_TAG_LENGTH,
-  MAX_INPUT_SIZE
+  MAX_INPUT_SIZE,
 } as const;
 
 export default envLock;

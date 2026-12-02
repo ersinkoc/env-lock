@@ -103,7 +103,7 @@ describe('index.js - config() With Invalid File', () => {
     const nonExistentPath = path.join(__dirname, 'nonexistent.env.lock');
     const result = envLock.config({
       path: nonExistentPath,
-      silent: true
+      silent: true,
     });
     assert.deepStrictEqual(result, {});
   });
@@ -124,7 +124,6 @@ describe('index.js - config() With Valid Encrypted File', () => {
   let testEnvLockPath: string;
 
   beforeEach(() => {
-
     // Create test directory
     testDir = path.join(__dirname, 'temp_test_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
@@ -156,7 +155,7 @@ describe('index.js - config() With Valid Encrypted File', () => {
   it('should successfully decrypt and load variables', () => {
     const result = envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.TEST_VAR1, 'value1');
@@ -167,7 +166,7 @@ describe('index.js - config() With Valid Encrypted File', () => {
   it('should inject variables into process.env', () => {
     envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(process.env.TEST_VAR1, 'value1');
@@ -180,7 +179,7 @@ describe('index.js - config() With Valid Encrypted File', () => {
 
     envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(process.env.TEST_VAR1, 'existing_value');
@@ -192,7 +191,7 @@ describe('index.js - config() With Valid Encrypted File', () => {
     envLock.config({
       path: testEnvLockPath,
       override: true,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(process.env.TEST_VAR1, 'value1');
@@ -201,7 +200,7 @@ describe('index.js - config() With Valid Encrypted File', () => {
   it('should return correct count in result object', () => {
     const result = envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(Object.keys(result).length, 3);
@@ -215,7 +214,6 @@ describe('index.js - config() With Wrong Key', () => {
   let testEnvLockPath: string;
 
   beforeEach(() => {
-
     // Create test directory
     testDir = path.join(__dirname, 'temp_test_wrong_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
@@ -247,7 +245,7 @@ describe('index.js - config() With Wrong Key', () => {
   it('should return empty object with wrong key', () => {
     const result = envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.deepStrictEqual(result, {});
@@ -267,7 +265,6 @@ describe('index.js - config() With Empty File', () => {
   let testEnvLockPath: string;
 
   beforeEach(() => {
-
     // Create test directory
     testDir = path.join(__dirname, 'temp_test_empty_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
@@ -293,7 +290,7 @@ describe('index.js - config() With Empty File', () => {
   it('should return empty object for empty file', () => {
     const result = envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.deepStrictEqual(result, {});
@@ -314,7 +311,6 @@ describe('index.js - config() Options', () => {
   let testEnvLockPath: string;
 
   beforeEach(() => {
-
     testDir = path.join(__dirname, 'temp_test_options_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
 
@@ -341,7 +337,7 @@ describe('index.js - config() Options', () => {
   it('should accept custom path option', () => {
     const result = envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.OPT_VAR, 'option_value');
@@ -351,7 +347,7 @@ describe('index.js - config() Options', () => {
     const result = envLock.config({
       path: testEnvLockPath,
       encoding: 'utf8',
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.OPT_VAR, 'option_value');
@@ -376,7 +372,9 @@ describe('index.js - config() Options', () => {
     const originalLog = console.log;
     const originalWarn = console.warn;
     let logged = false;
-    console.log = () => { logged = true; };
+    console.log = () => {
+      logged = true;
+    };
     console.warn = () => {};
 
     const result = envLock.config();
@@ -398,7 +396,6 @@ describe('index.js - config() With Complex Data', () => {
   let testEnvLockPath: string;
 
   beforeEach(() => {
-
     testDir = path.join(__dirname, 'temp_test_complex_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
 
@@ -430,7 +427,7 @@ MULTILINE="line1\\nline2"`;
   it('should handle complex real-world data', () => {
     const result = envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.DATABASE_URL, 'postgresql://user:pass@localhost:5432/db');
@@ -443,7 +440,7 @@ MULTILINE="line1\\nline2"`;
   it('should inject complex data into process.env', () => {
     envLock.config({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(process.env.DATABASE_URL, 'postgresql://user:pass@localhost:5432/db');
@@ -459,7 +456,6 @@ describe('index.js - load() Alias', () => {
   let testEnvLockPath: string;
 
   beforeEach(() => {
-
     testDir = path.join(__dirname, 'temp_test_load_' + Date.now());
     fs.mkdirSync(testDir, { recursive: true });
 
@@ -486,7 +482,7 @@ describe('index.js - load() Alias', () => {
   it('should work same as config()', () => {
     const result = envLock.load({
       path: testEnvLockPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.LOAD_VAR, 'loaded');
@@ -522,7 +518,7 @@ describe('index.js - Exported Parser Functions', () => {
 
     assert.deepStrictEqual(parsed, {
       KEY1: 'value1',
-      KEY2: 'value2'
+      KEY2: 'value2',
     });
   });
 
@@ -593,7 +589,7 @@ describe('index.js - Console Output Coverage', () => {
 
     envLock.config({
       path: nonExistentPath,
-      silent: false
+      silent: false,
     });
 
     assert.strictEqual(logged, true);
@@ -615,7 +611,7 @@ describe('index.js - Console Output Coverage', () => {
 
     envLock.config({
       path: emptyFilePath,
-      silent: false
+      silent: false,
     });
 
     assert.strictEqual(logged, true);
@@ -642,7 +638,7 @@ describe('index.js - Console Output Coverage', () => {
 
     envLock.config({
       path: testFilePath,
-      silent: false
+      silent: false,
     });
 
     assert.strictEqual(errorLogged, true);
@@ -667,7 +663,7 @@ describe('index.js - Console Output Coverage', () => {
 
     envLock.config({
       path: testFilePath,
-      silent: false
+      silent: false,
     });
 
     assert.strictEqual(successLogged, true);
@@ -716,7 +712,7 @@ describe('index.js - File System Error Coverage', () => {
 
     const result = envLock.config({
       path: dirPath,
-      silent: false
+      silent: false,
     });
 
     // Should return empty object on error
@@ -734,7 +730,7 @@ describe('index.js - File System Error Coverage', () => {
 
     const result = envLock.config({
       path: dirPath,
-      silent: true
+      silent: true,
     });
 
     // Should return empty object without throwing
@@ -796,7 +792,7 @@ describe('index.js - Edge Cases and Advanced Scenarios', () => {
     // Load via symbolic link
     const result = envLock.config({
       path: symlinkPath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.TEST_VAR, 'symlink_value');
@@ -816,7 +812,7 @@ describe('index.js - Edge Cases and Advanced Scenarios', () => {
 
     const result = envLock.config({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.LONG_VAR, longValue);
@@ -839,7 +835,7 @@ describe('index.js - Edge Cases and Advanced Scenarios', () => {
 
     const result = envLock.config({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     // Should handle BOM gracefully
@@ -878,7 +874,7 @@ describe('index.js - Edge Cases and Advanced Scenarios', () => {
 
     const result = envLock.config({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     // Should return empty object for whitespace-only content
@@ -917,7 +913,7 @@ describe('index.js - BUG-002: Allow Legitimate Node.js Environment Variables', (
 
     const result = envLock.config({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     // NODE_DEBUG should be loaded successfully (was blocked before BUG-002 fix)
@@ -934,7 +930,7 @@ describe('index.js - BUG-002: Allow Legitimate Node.js Environment Variables', (
 
     const result = envLock.config({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     // NODE_PATH should be loaded successfully (was blocked before BUG-002 fix)
@@ -954,7 +950,7 @@ describe('index.js - BUG-002: Allow Legitimate Node.js Environment Variables', (
 
     const result = envLock.config({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     // NODE_OPTIONS is parsed but NOT injected into process.env (blocked)
@@ -974,7 +970,7 @@ describe('index.js - BUG-002: Allow Legitimate Node.js Environment Variables', (
 
     const result = envLock.config({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     // The critical security check: dangerous keys should NOT be own properties of process.env
@@ -1026,7 +1022,7 @@ describe('index.js - configAsync() Asynchronous API', () => {
     process.env.OXOG_ENV_KEY = crypto.generateKey();
     const result = await envLock.configAsync({
       path: path.join(testDir, 'nonexistent.lock'),
-      silent: true
+      silent: true,
     });
     assert.deepStrictEqual(result, {});
   });
@@ -1043,7 +1039,7 @@ describe('index.js - configAsync() Asynchronous API', () => {
 
     const result = await envLock.configAsync({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.ASYNC_VAR1, 'value1');
@@ -1062,7 +1058,7 @@ describe('index.js - configAsync() Asynchronous API', () => {
 
     await envLock.configAsync({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(process.env.ASYNC_INJECT, 'injected_value');
@@ -1081,7 +1077,7 @@ describe('index.js - configAsync() Asynchronous API', () => {
 
     await envLock.configAsync({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(process.env.EXISTING_VAR, 'original');
@@ -1101,7 +1097,7 @@ describe('index.js - configAsync() Asynchronous API', () => {
     await envLock.configAsync({
       path: filePath,
       override: true,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(process.env.OVERRIDE_VAR, 'from_file');
@@ -1120,7 +1116,7 @@ describe('index.js - configAsync() Asynchronous API', () => {
 
     const result = await envLock.configAsync({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     assert.deepStrictEqual(result, {});
@@ -1135,7 +1131,7 @@ describe('index.js - configAsync() Asynchronous API', () => {
 
     const result = await envLock.configAsync({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     assert.deepStrictEqual(result, {});
@@ -1153,7 +1149,7 @@ describe('index.js - configAsync() Asynchronous API', () => {
 
     const result = await envLock.loadAsync({
       path: filePath,
-      silent: true
+      silent: true,
     });
 
     assert.strictEqual(result.LOAD_ASYNC_VAR, 'loaded');
@@ -1187,14 +1183,28 @@ describe('index.js - Loading real-world .env syntax', () => {
     // nothing at all, and `export KEY=...` lines were dropped.
     const key = crypto.generateKey();
     const lockPath = path.join(dir, '.env.lock');
-    fs.writeFileSync(lockPath, crypto.encrypt('export ELT_EXPORTED=1\nELT_AFTER=2\nELT_QUOTED="db password" # production', key));
+    fs.writeFileSync(
+      lockPath,
+      crypto.encrypt(
+        'export ELT_EXPORTED=1\nELT_AFTER=2\nELT_QUOTED="db password" # production',
+        key
+      )
+    );
     process.env.OXOG_ENV_KEY = key;
 
     const { config, configAsync } = envLockModule;
-    assert.deepStrictEqual(config({ path: lockPath, silent: true }), { ELT_EXPORTED: '1', ELT_AFTER: '2', ELT_QUOTED: 'db password' });
+    assert.deepStrictEqual(config({ path: lockPath, silent: true }), {
+      ELT_EXPORTED: '1',
+      ELT_AFTER: '2',
+      ELT_QUOTED: 'db password',
+    });
     assert.strictEqual(process.env.ELT_QUOTED, 'db password');
     assert.strictEqual(process.env.ELT_EXPORTED, '1');
-    assert.deepStrictEqual(await configAsync({ path: lockPath, silent: true, override: true }), { ELT_EXPORTED: '1', ELT_AFTER: '2', ELT_QUOTED: 'db password' });
+    assert.deepStrictEqual(await configAsync({ path: lockPath, silent: true, override: true }), {
+      ELT_EXPORTED: '1',
+      ELT_AFTER: '2',
+      ELT_QUOTED: 'db password',
+    });
   });
 
   it('accepts a key with a trailing newline in OXOG_ENV_KEY', () => {
@@ -1237,7 +1247,9 @@ describe('index.js - Non-silent reporting', () => {
     delete process.env.OXOG_ENV_KEY;
     messages = [];
     for (const level of ['log', 'warn', 'error'] as const) {
-      console[level] = (text: string) => { messages.push({ level, text }); };
+      console[level] = (text: string) => {
+        messages.push({ level, text });
+      };
     }
   });
 
@@ -1252,18 +1264,39 @@ describe('index.js - Non-silent reporting', () => {
   it('warns about skipped keys (dangerous or longer than 256 characters) and counts them', () => {
     const key = crypto.generateKey();
     const lockPath = path.join(dir, '.env.lock');
-    fs.writeFileSync(lockPath, crypto.encrypt(`ELT_REPORT_OK=1\nNODE_OPTIONS=--inspect\n${'K'.repeat(257)}=x`, key));
+    fs.writeFileSync(
+      lockPath,
+      crypto.encrypt(`ELT_REPORT_OK=1\nNODE_OPTIONS=--inspect\n${'K'.repeat(257)}=x`, key)
+    );
     process.env.OXOG_ENV_KEY = key;
     const result = envLockModule.config({ path: lockPath, override: true });
     assert.strictEqual(process.env.ELT_REPORT_OK, '1');
     assert.strictEqual(Object.keys(result).length, 3);
-    assert.strictEqual(messages.filter(m => m.level === 'warn' && m.text.includes('Skipping invalid or dangerous')).length, 2);
-    assert.ok(messages.some(m => m.level === 'log' && m.text.includes('loaded 1 environment variable(s)') && m.text.includes('(2 skipped due to invalid keys)')));
+    assert.strictEqual(
+      messages.filter((m) => m.level === 'warn' && m.text.includes('Skipping invalid or dangerous'))
+        .length,
+      2
+    );
+    assert.ok(
+      messages.some(
+        (m) =>
+          m.level === 'log' &&
+          m.text.includes('loaded 1 environment variable(s)') &&
+          m.text.includes('(2 skipped due to invalid keys)')
+      )
+    );
   });
 
   it('configAsync() warns when OXOG_ENV_KEY is missing', async () => {
-    assert.deepStrictEqual(await envLockModule.configAsync({ path: path.join(dir, '.env.lock') }), {});
-    assert.ok(messages.some(m => m.level === 'warn' && m.text.includes('OXOG_ENV_KEY environment variable is not set')));
+    assert.deepStrictEqual(
+      await envLockModule.configAsync({ path: path.join(dir, '.env.lock') }),
+      {}
+    );
+    assert.ok(
+      messages.some(
+        (m) => m.level === 'warn' && m.text.includes('OXOG_ENV_KEY environment variable is not set')
+      )
+    );
   });
 
   it('configAsync() warns about an empty or missing lock file', async () => {
@@ -1271,15 +1304,25 @@ describe('index.js - Non-silent reporting', () => {
     const empty = path.join(dir, 'empty.env.lock');
     fs.writeFileSync(empty, '  \n');
     assert.deepStrictEqual(await envLockModule.configAsync({ path: empty }), {});
-    assert.deepStrictEqual(await envLockModule.configAsync({ path: path.join(dir, 'missing.env.lock') }), {});
-    assert.ok(messages.some(m => m.level === 'warn' && m.text.includes('.env.lock file is empty')));
-    assert.ok(messages.some(m => m.level === 'warn' && m.text.includes('.env.lock file not found')));
+    assert.deepStrictEqual(
+      await envLockModule.configAsync({ path: path.join(dir, 'missing.env.lock') }),
+      {}
+    );
+    assert.ok(
+      messages.some((m) => m.level === 'warn' && m.text.includes('.env.lock file is empty'))
+    );
+    assert.ok(
+      messages.some((m) => m.level === 'warn' && m.text.includes('.env.lock file not found'))
+    );
   });
 
   it('configAsync() reports other read errors without details', async () => {
     process.env.OXOG_ENV_KEY = crypto.generateKey();
     assert.deepStrictEqual(await envLockModule.configAsync({ path: dir }), {}); // EISDIR
-    assert.deepStrictEqual(messages.filter(m => m.level === 'error').map(m => m.text), ['[env-lock] Error: Failed to load .env.lock file']);
+    assert.deepStrictEqual(
+      messages.filter((m) => m.level === 'error').map((m) => m.text),
+      ['[env-lock] Error: Failed to load .env.lock file']
+    );
     messages = [];
     assert.deepStrictEqual(await envLockModule.configAsync({ path: dir, silent: true }), {});
     assert.deepStrictEqual(messages, []);

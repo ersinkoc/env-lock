@@ -135,7 +135,11 @@ function validateKeyFormat(key: string): void {
 /**
  * Writes a line to stdout (default) or stderr, colored on a terminal.
  */
-function print(message: string, color: keyof typeof ANSI = 'reset', stream: NodeJS.WriteStream = process.stdout): void {
+function print(
+  message: string,
+  color: keyof typeof ANSI = 'reset',
+  stream: NodeJS.WriteStream = process.stdout
+): void {
   const text = useColor(stream) ? `${ANSI[color]}${message}${ANSI.reset}` : message;
   stream.write(`${text}\n`);
 }
@@ -179,10 +183,14 @@ function showHelp(): void {
   console.log('  env-lock <command> [options]\n');
 
   console.log('COMMANDS:');
-  console.log('  encrypt [--key <key> | --key-file <file>] [--input <file>] [--output <file>] [--force]');
+  console.log(
+    '  encrypt [--key <key> | --key-file <file>] [--input <file>] [--output <file>] [--force]'
+  );
   console.log('    Encrypt .env file to .env.lock');
   console.log('    Options:');
-  console.log('      --key, -k      Encryption key (hex). Default: OXOG_ENV_KEY, else a new key is generated');
+  console.log(
+    '      --key, -k      Encryption key (hex). Default: OXOG_ENV_KEY, else a new key is generated'
+  );
   console.log('      --key-file     Read the key from a file (whitespace is trimmed)');
   console.log('      --input, -i    Input file path (default: .env)');
   console.log('      --output, -o   Output file path (default: .env.lock)');
@@ -207,7 +215,9 @@ function showHelp(): void {
 
   console.log('NOTES:');
   console.log('  A key passed with --key is visible in the process list and shell history;');
-  console.log('  prefer OXOG_ENV_KEY or --key-file. Errors go to stderr; exit status is 1 on failure.\n');
+  console.log(
+    '  prefer OXOG_ENV_KEY or --key-file. Errors go to stderr; exit status is 1 on failure.\n'
+  );
 
   console.log('EXAMPLES:');
   console.log('  # Encrypt .env file (generates new key)');
@@ -232,7 +242,7 @@ const VALUE_OPTIONS: Record<string, 'key' | 'keyFile' | 'input' | 'output'> = {
   '--input': 'input',
   '-i': 'input',
   '--output': 'output',
-  '-o': 'output'
+  '-o': 'output',
 };
 
 /**
@@ -241,7 +251,7 @@ const VALUE_OPTIONS: Record<string, 'key' | 'keyFile' | 'input' | 'output'> = {
 function parseArgs(args: string[]): { command: string | null; options: CliOptions } {
   const result: { command: string | null; options: CliOptions } = {
     command: null,
-    options: {}
+    options: {},
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -350,8 +360,8 @@ function commandEncrypt(options: CliOptions): void {
   // Input must exist (for symlink resolution), output doesn't need to exist yet
   let inputPath: string, outputPath: string;
   try {
-    inputPath = validateFilePath(options.input || '.env', true);  // mustExist=true
-    outputPath = validateFilePath(options.output || '.env.lock', false);  // mustExist=false
+    inputPath = validateFilePath(options.input || '.env', true); // mustExist=true
+    outputPath = validateFilePath(options.output || '.env.lock', false); // mustExist=false
   } catch (err) {
     error((err as Error).message);
   }
@@ -395,15 +405,17 @@ function commandEncrypt(options: CliOptions): void {
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT') {
-        error(`Output file exists but cannot be read (${code || 'UNKNOWN'}). Use --force to overwrite it.`);
+        error(
+          `Output file exists but cannot be read (${code || 'UNKNOWN'}). Use --force to overwrite it.`
+        );
       }
     }
     if (existing) {
       if (!key) {
         error(
           `${options.output || '.env.lock'} already exists. Encrypting with a newly generated key would make it ` +
-          'unreadable with the old key. Pass the existing key (OXOG_ENV_KEY, --key-file or --key), ' +
-          'or use --force to replace it.'
+            'unreadable with the old key. Pass the existing key (OXOG_ENV_KEY, --key-file or --key), ' +
+            'or use --force to replace it.'
         );
       }
       try {
@@ -411,7 +423,7 @@ function commandEncrypt(options: CliOptions): void {
       } catch {
         error(
           `${options.output || '.env.lock'} already exists and cannot be decrypted with this key ` +
-          '(different key, or not a lock file). Use --force to overwrite it.'
+            '(different key, or not a lock file). Use --force to overwrite it.'
         );
       }
     }
@@ -464,7 +476,7 @@ function commandDecrypt(options: CliOptions): void {
   // Input must exist (for symlink resolution)
   let inputPath: string;
   try {
-    inputPath = validateFilePath(options.input || '.env.lock', true);  // mustExist=true
+    inputPath = validateFilePath(options.input || '.env.lock', true); // mustExist=true
   } catch (err) {
     error((err as Error).message);
   }
@@ -473,7 +485,9 @@ function commandDecrypt(options: CliOptions): void {
   const key = resolveKey(options);
 
   if (!key) {
-    error('Decryption key not provided. Set OXOG_ENV_KEY environment variable or use --key-file / --key');
+    error(
+      'Decryption key not provided. Set OXOG_ENV_KEY environment variable or use --key-file / --key'
+    );
   }
 
   // Validate key format
