@@ -8,6 +8,10 @@ import assert from 'node:assert';
 import * as crypto from '../src/crypto';
 import nodeCrypto, { createHash } from 'node:crypto';
 
+/** Inverts the first hex byte, so the value always changes (prefixing 'ff' did not when it already was ff). */
+const flipFirstByte = (hex: string): string =>
+  (Number.parseInt(hex.slice(0, 2), 16) ^ 0xff).toString(16).padStart(2, '0') + hex.slice(2);
+
 // Wraps an IV:TAG:DATA string in the v1 envelope written by 1.1.0 dev builds.
 function toV1(payload: string, timestamp = Date.now()): string {
   return `v1|${timestamp}|${createHash('sha256').update(payload).digest('hex')}|${payload}`;
@@ -203,7 +207,7 @@ describe('crypto.js - Decryption', () => {
 
   it('should throw error for tampered data', () => {
     const parts = encrypted.split(':');
-    parts[2] = 'ff' + parts[2]!.substring(2); // Tamper with encrypted data
+    parts[2] = flipFirstByte(parts[2]!); // Tamper with encrypted data
     const tampered = parts.join(':');
     assert.throws(
       () => crypto.decrypt(tampered, validKey),
@@ -213,7 +217,7 @@ describe('crypto.js - Decryption', () => {
 
   it('should throw error for tampered auth tag', () => {
     const parts = encrypted.split(':');
-    parts[1] = 'ff' + parts[1]!.substring(2); // Tamper with auth tag
+    parts[1] = flipFirstByte(parts[1]!); // Tamper with auth tag
     const tampered = parts.join(':');
     assert.throws(
       () => crypto.decrypt(tampered, validKey),
@@ -223,7 +227,7 @@ describe('crypto.js - Decryption', () => {
 
   it('should throw error for tampered IV', () => {
     const parts = encrypted.split(':');
-    parts[0] = 'ff' + parts[0]!.substring(2); // Tamper with IV
+    parts[0] = flipFirstByte(parts[0]!); // Tamper with IV
     const tampered = parts.join(':');
     assert.throws(
       () => crypto.decrypt(tampered, validKey),
