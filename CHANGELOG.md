@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-02
+
 ### Documentation
 - Every README example is tested: `tests/readme/readme-examples.test.ts` runs each block
   verbatim against the sources in a temporary directory and fails when a README block
