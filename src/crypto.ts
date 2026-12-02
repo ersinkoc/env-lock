@@ -57,6 +57,13 @@ const HEX_PATTERN = /^(?:[0-9a-fA-F]{2})*$/;
 const DECRYPT_ERROR = 'Decryption failed: Invalid or corrupted data';
 
 /**
+ * Largest accepted cipher text: the hex encoding of a MAX_INPUT_SIZE plaintext
+ * plus room for the IV, tag, separators, the legacy v1 envelope and surrounding
+ * whitespace, so everything encrypt() produces can be decrypted again.
+ */
+const MAX_CIPHER_TEXT_SIZE = MAX_INPUT_SIZE * 2 + 1024;
+
+/**
  * Validates that a value is a valid non-empty string
  * @param value - Value to validate
  * @param allowEmpty - Whether to allow empty strings (default: false)
@@ -181,8 +188,8 @@ export function decrypt(cipherText: string, keyHex: string): string {
   }
 
   const cipherSize = Buffer.byteLength(cipherText, 'utf8');
-  if (cipherSize > MAX_INPUT_SIZE * 2) { // Encrypted data is larger due to hex encoding
-    throw new Error(`Input too large: maximum size is ${MAX_INPUT_SIZE * 2} bytes, got ${cipherSize} bytes`);
+  if (cipherSize > MAX_CIPHER_TEXT_SIZE) { // Encrypted data is larger due to hex encoding
+    throw new Error(`Input too large: maximum size is ${MAX_CIPHER_TEXT_SIZE} bytes, got ${cipherSize} bytes`);
   }
 
   if (!isValidString(keyHex)) {

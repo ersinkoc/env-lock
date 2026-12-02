@@ -208,7 +208,9 @@ export function stringify(obj: Record<string, unknown>): string {
       stringValue.includes('\\') ||
       stringValue.includes('#') ||
       stringValue.includes(' ') ||
-      stringValue.startsWith("'");
+      stringValue.startsWith("'") ||
+      // parse() trims unquoted values (String#trim also strips NBSP, \v, \f, BOM, ...)
+      stringValue.trim() !== stringValue;
 
     if (needsQuotes) {
       // Escape special characters and wrap in double quotes

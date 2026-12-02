@@ -409,6 +409,13 @@ describe('parser.js - Stringify', () => {
 });
 
 describe('parser.js - Round Trip (Parse -> Stringify -> Parse)', () => {
+  it('should keep leading and trailing Unicode whitespace', () => {
+    for (const value of ['\u00a0pass', 'pass\u00a0', 'x\v', '\fx', '\ufeffx', 'x\u2028']) {
+      assert.strictEqual(parser.parse(parser.stringify({ K: value })).K, value);
+    }
+    assert.strictEqual(parser.stringify({ K: 'mid\u00a0dle' }), 'K=mid\u00a0dle');
+  });
+
   it('should maintain data integrity through parse/stringify cycle', () => {
     const original = {
       KEY1: 'simple',

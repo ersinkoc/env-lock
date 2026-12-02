@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `decrypt()` (and therefore `config()` and `env-lock decrypt`) rejected the lock
+  produced by `encrypt()` for plaintexts within about 29 bytes of the 10 MB
+  `MAX_INPUT_SIZE` limit with "Input too large"; the cipher-text limit did not
+  allow for the IV, tag and separators. Everything `encrypt()` accepts can now be
+  decrypted.
+- `stringify()` left values with leading or trailing whitespace other than space
+  and tab (non-breaking space, `\v`, `\f`, BOM, U+2028, ...) unquoted, so `parse()`
+  stripped it. Such values are now double-quoted and survive the round trip.
+
 ## [1.3.0] - 2026-12-02
 
 ### Changed

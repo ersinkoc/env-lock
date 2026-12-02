@@ -416,6 +416,13 @@ describe('crypto.js - Input Size Validation', () => {
     assert.strictEqual(typeof encrypted, 'string');
   });
 
+  it('should decrypt what it encrypted at the 10MB limit', () => {
+    const maxInput = 'a'.repeat(10 * 1024 * 1024);
+    assert.strictEqual(crypto.decrypt(crypto.encrypt(maxInput, validKey), validKey), maxInput);
+    const nearLimit = 'a'.repeat(10 * 1024 * 1024 - 10);
+    assert.strictEqual(crypto.decrypt(crypto.encrypt(nearLimit, validKey), validKey), nearLimit);
+  });
+
   it('should successfully encrypt small input', () => {
     const smallInput = 'small text';
     const encrypted = crypto.encrypt(smallInput, validKey);
