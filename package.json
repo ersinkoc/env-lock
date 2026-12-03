@@ -1,6 +1,6 @@
 {
   "name": "@oxog/env-lock",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "Zero-dependency tool to encrypt .env files into .env.lock files with AES-256-GCM authenticated encryption",
   "type": "module",
   "main": "./dist/src/index.cjs",

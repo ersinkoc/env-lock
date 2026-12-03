@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-03
+
 ### Fixed
 - `parse()`: a `__proto__=...` line was silently dropped (the assignment hit the prototype
   setter). It is now kept as an own key, so `config()` reports it as a skipped dangerous key
