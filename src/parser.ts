@@ -164,7 +164,13 @@ export function parse(content: string): Record<string, string> {
       }
     }
 
-    result[key] = value;
+    // defineProperty: a `__proto__` key is kept as data instead of hitting the prototype setter
+    Object.defineProperty(result, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
     i++;
   }
 

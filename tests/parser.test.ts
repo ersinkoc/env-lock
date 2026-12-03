@@ -534,3 +534,12 @@ describe('parser.js - dotenv compatibility regressions', () => {
     }
   });
 });
+
+describe('parser.js - prototype keys', () => {
+  it('keeps a __proto__ key as an own property instead of dropping it', () => {
+    const result = parser.parse('__proto__=x\nA=1');
+    assert.deepStrictEqual(Object.keys(result), ['__proto__', 'A']);
+    assert.strictEqual(Object.getPrototypeOf(result), Object.prototype);
+    assert.strictEqual(Object.getOwnPropertyDescriptor(result, '__proto__')?.value, 'x');
+  });
+});
