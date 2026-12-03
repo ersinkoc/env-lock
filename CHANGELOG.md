@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- CLI: `--key-file` could not read the file that `env-lock generate-key > new.key` writes
+  (the README's key-rotation steps), failing with "Invalid key format". A key file may now
+  hold either just the key or one `OXOG_ENV_KEY=<key>` line (optionally `export`ed, LF or
+  CRLF); several different key lines are still rejected.
+- CLI: an empty (or whitespace-only) `--key-file` was treated as "no key", so
+  `encrypt --key-file empty.key --force` ignored `OXOG_ENV_KEY`, generated a new key and
+  replaced the lock with it. It now exits with status 1 ("Key file is empty").
+
 ## [1.3.4] - 2026-12-03
 
 ### Fixed

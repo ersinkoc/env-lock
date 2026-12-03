@@ -168,6 +168,46 @@ describe('runCli - encrypt', () => {
     }
   });
 
+  it('reads the key from a --key-file written by `generate-key > file` (was: Invalid key format)', () => {
+    write('.env', 'A=1');
+    assert.strictEqual(cli('generate-key'), 0);
+    const key = /OXOG_ENV_KEY=([0-9a-f]{64})/.exec(stdout)![1]!;
+    write('new.key', stdout);
+    const other = crypto.generateKey();
+    for (const [content, expected] of [
+      [stdout, key],
+      [`DB=x\r\nexport OXOG_ENV_KEY = ${other}\r\n`, other],
+    ] as const) {
+      write('new.key', content);
+      assert.strictEqual(cli('encrypt', '--key-file', path.join(dir, 'new.key'), '--force'), 0);
+      assert.strictEqual(crypto.decrypt(read('.env.lock'), expected), 'A=1');
+    }
+    // two different key lines are ambiguous
+    write('new.key', `OXOG_ENV_KEY=${key}\nOXOG_ENV_KEY=${other}\n`);
+    stderr = '';
+    assert.strictEqual(cli('encrypt', '--key-file', path.join(dir, 'new.key'), '--force'), 1);
+    assert.match(stderr, /Invalid key format/);
+  });
+
+  it('rejects an empty --key-file instead of generating a new key (was: new key, lock replaced)', () => {
+    const key = crypto.generateKey();
+    process.env.OXOG_ENV_KEY = key;
+    write('.env', 'A=1');
+    write('.env.lock', crypto.encrypt('OLD=1', key));
+    write('empty.key', ' \n');
+    for (const args of [
+      ['encrypt', '--key-file', path.join(dir, 'empty.key'), '--force'],
+      ['decrypt', '--key-file', path.join(dir, 'empty.key')],
+    ]) {
+      stderr = '';
+      stdout = '';
+      assert.strictEqual(cli(...args), 1, JSON.stringify(args));
+      assert.match(stderr, /Key file is empty/);
+      assert.doesNotMatch(stdout, /Generated a new key/);
+    }
+    assert.strictEqual(crypto.decrypt(read('.env.lock'), key), 'OLD=1');
+  });
+
   it('reads and writes custom paths with -i/-o, including names that start with ".."', () => {
     const key = crypto.generateKey();
     fs.mkdirSync(path.join(dir, 'cfg'));

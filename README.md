@@ -151,7 +151,7 @@ env-lock encrypt --key-file ~/.secrets/myapp.key
 
 **Options:**
 - `--key, -k`: Encryption key (hex). Default: `OXOG_ENV_KEY`, otherwise a new key is generated and printed
-- `--key-file`: Read the key from a file (surrounding whitespace is ignored)
+- `--key-file`: Read the key from a file: either just the key (surrounding whitespace is ignored) or a file with one `OXOG_ENV_KEY=<key>` line, such as the output of `env-lock generate-key > file`. An empty key file is an error
 - `--input, -i`: Input file path (default: `.env`)
 - `--output, -o`: Output file path (default: `.env.lock`)
 - `--force, -f`: Replace an existing output file that the key cannot decrypt (a different key, a newly generated key, or a file that is not a lock file). Without it, `encrypt` exits with status 1 and leaves the file untouched.
@@ -173,7 +173,7 @@ env-lock decrypt --input .env.production.lock
 
 **Options:**
 - `--key, -k`: Decryption key (hex). Can also use `OXOG_ENV_KEY` env var
-- `--key-file`: Read the key from a file
+- `--key-file`: Read the key from a file (same formats as for `encrypt`)
 - `--input, -i`: Input file path (default: `.env.lock`)
 
 Only the decrypted content goes to stdout; errors go to stderr with exit status 1, so `env-lock decrypt > .env` never writes an error message into `.env`.
@@ -342,8 +342,8 @@ envLock.config({ path: `.env.${process.env.NODE_ENV}.lock` });
 ### 4. Rotation Strategy
 
 ```bash
-# Generate new key
-env-lock generate-key
+# Generate a new key into a file (keep it out of version control)
+env-lock generate-key > new.key
 
 # Re-encrypt with new key (--force: the old lock cannot be opened with the new key)
 env-lock encrypt --key-file new.key --force

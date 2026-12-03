@@ -191,7 +191,9 @@ function showHelp(): void {
   console.log(
     '      --key, -k      Encryption key (hex). Default: OXOG_ENV_KEY, else a new key is generated'
   );
-  console.log('      --key-file     Read the key from a file (whitespace is trimmed)');
+  console.log(
+    '      --key-file     Read the key from a file (the key, or an OXOG_ENV_KEY=<key> line)'
+  );
   console.log('      --input, -i    Input file path (default: .env)');
   console.log('      --output, -o   Output file path (default: .env.lock)');
   console.log('      --force, -f    Overwrite an output file that the key cannot decrypt');
@@ -201,7 +203,9 @@ function showHelp(): void {
   console.log('    Decrypt .env.lock file and print to stdout');
   console.log('    Options:');
   console.log('      --key, -k      Decryption key (hex). Default: OXOG_ENV_KEY env var');
-  console.log('      --key-file     Read the key from a file (whitespace is trimmed)');
+  console.log(
+    '      --key-file     Read the key from a file (the key, or an OXOG_ENV_KEY=<key> line)'
+  );
   console.log('      --input, -i    Input file path (default: .env.lock)');
   console.log('');
   console.log('  generate-key');
@@ -297,6 +301,27 @@ function parseArgs(args: string[]): { command: string | null; options: CliOption
 }
 
 /**
+ * Key file content: the bare key, or text holding one `OXOG_ENV_KEY=<key>` line
+ * (what `env-lock generate-key > file` writes, or a .env-style key file).
+ */
+function keyFromFile(content: string): string {
+  const bare = content.trim();
+  if (KEY_FORMAT_REGEX.test(bare)) {
+    return bare;
+  }
+  const keys = new Set(
+    Array.from(
+      content.matchAll(
+        /^[ \t]*(?:export[ \t]+)?OXOG_ENV_KEY[ \t]*=[ \t]*([0-9a-fA-F]{64})[ \t]*\r?$/gm
+      ),
+      (match) => match[1]!
+    )
+  );
+  // Anything else (no key line, or several different keys) is reported as an invalid key
+  return keys.size === 1 ? [...keys][0]! : bare;
+}
+
+/**
  * Resolves the key from --key, --key-file or OXOG_ENV_KEY (in that order).
  */
 function resolveKey(options: CliOptions): string | undefined {
@@ -304,11 +329,17 @@ function resolveKey(options: CliOptions): string | undefined {
     error('Use either --key or --key-file, not both');
   }
   if (options.keyFile) {
+    let content: string;
     try {
-      return fs.readFileSync(options.keyFile, 'utf8').trim();
+      content = fs.readFileSync(options.keyFile, 'utf8');
     } catch (err) {
       error(`Failed to read key file (${(err as NodeJS.ErrnoException).code || 'UNKNOWN'})`);
     }
+    // An empty key file must not fall through to "no key" (encrypt would generate a new one)
+    if (!content.trim()) {
+      error('Key file is empty');
+    }
+    return keyFromFile(content);
   }
   const key = options.key || process.env.OXOG_ENV_KEY;
   return key ? key.trim() : undefined;
