@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-04
+
 ### Fixed
 - CLI: `--key-file` could not read the file that `env-lock generate-key > new.key` writes
   (the README's key-rotation steps), failing with "Invalid key format". A key file may now
